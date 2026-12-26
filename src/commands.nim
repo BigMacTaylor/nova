@@ -77,7 +77,9 @@ proc getNativeCommand(pkgMan: string, action: Action, target: string = ""): stri
   of "pacman":
     case action
     of actSearch:        "pacman -Ss " & target
-    of actInstall:       su & "pacman -S --noconfirm " & target
+    of actInstall:
+      if (".pkg.tar." in target) or (fileExists(target)): su & "pacman -U --noconfirm " & target
+      else: su & "pacman -S --noconfirm " & target
     of actReinstall:     su & "pacman -S --noconfirm " & target
     of actRemove:        su & "pacman -R --noconfirm " & target
     of actAutoremove:    su & "bash -c 'orphans=$(pacman -Qdtq); [ -n \"$orphans\" ] && pacman -Rns --noconfirm $orphans || echo \"No orphans found.\"'"

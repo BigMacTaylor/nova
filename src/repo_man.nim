@@ -96,11 +96,14 @@ proc getBestAsset*(releasesJson: JsonNode, repoPath, pkgMan, cpuArch: string,
 
       # Block non-Linux formats and tags
       const blockedTags = [
-        ".exe", ".msi", ".dmg", ".pkg", "windows", "win32", "win64",
+        ".exe", ".msi", ".dmg", "windows", "win32", "win64",
         "macos", "darwin", "apple", "osx", "freebsd", "openbsd", "netbsd", "bsd",
         "android", "haiku", "dragonfly", "solaris", "sunos", "illumos", "omnios"
       ]
-      var skipAsset = false
+
+      # Only check the end for pkg so it doesnt block pacman packages(.pkg.tar.zst)
+      var skipAsset = assetName.endsWith(".pkg")
+
       for tag in blockedTags:
         if tag in assetName:
           skipAsset = true

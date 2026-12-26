@@ -398,16 +398,17 @@ proc installGitPkg(pkgMan: string, pkgEntry: JsonNode) {.async.} =
 # ----------------------------------------------------------------------------------------
 
 proc installPkg(pkgMan: string, targets: seq[string]) =
-  ## Installs from URLs or packages in manifest, sends remaining to native package manager.
+  ## Installs packages in manifest, local files, or URLs, sends remaining to native package manager.
   debug "installPkg: Processing targets " & $targets
   
+  var localTargets: seq[string] = @[]
   var nativeTargets: seq[string] = @[]
   let repoList = if fileExists(repoFile): loadOrCreateRepoList(repoFile) else: newJArray()
 
   for target in targets:
-    # Check source type FIRST. Direct URL call acts as a force-reinstall.
     let srcType = getSourceType(target)
 
+    # Direct Git Repository URL (acts as force-reinstall)
     if srcType in {srcGithubRepo, srcGitlabRepo}:
       infoMsg("Interpreted input \'", target, "\' as repository URL.")
       waitFor addGitRepo(pkgMan, target)
@@ -421,7 +422,16 @@ proc installPkg(pkgMan: string, targets: seq[string]) =
           waitFor installGitPkg(pkgMan, entry)
           break
 
-    # If its not a Git URL. Check if its already in the manifest
+    # Local Package File (.deb, .rpm, .pkg.tar.zst, .apk, etc.)
+    elif srcType == srcLocalFile:
+      var localPath = target.strip()
+      if localPath.toLowerAscii().startsWith("file://"):
+        localPath = localPath[7..^1]
+      localPath = absolutePath(expandTilde(localPath))
+      debug "Staging local package file: ", localPath
+      localTargets.add(localPath)
+
+    # If its not a Git URL or local pkg. Check if its already in the manifest
     else:
       let foundIndex = if repoList.len > 0: repoList.findInManifest(target) else: -1
 
@@ -464,14 +474,26 @@ proc installPkg(pkgMan: string, targets: seq[string]) =
         debug "Package \'", target, "\' not found in manifest. Sending to native package manager..."
         nativeTargets.add(target)
 
-  # Batch remaining targets into one native package manager execution
+  var finalExitCode = 0
+
+  # Install local package files (e.g., pacman -U, apt install ./foo.deb)
+  if localTargets.len > 0:
+    let quotedLocals = localTargets.mapIt(quoteShell(it)).join(" ")
+    infoMsg("Installing local package files: " & localTargets.join(" "))
+    let exitCode = runNativeCommand(pkgMan, actInstall, quotedLocals)
+    if exitCode != 0:
+      finalExitCode = exitCode
+
+  # Install native packages (e.g., pacman -S, apt install)
   if nativeTargets.len > 0:
     let nativeTargetStr = nativeTargets.join(" ")
     infoMsg("Passing unmanifested packages to system package manager: " & nativeTargetStr)
     let exitCode = runNativeCommand(pkgMan, actInstall, nativeTargetStr)
-    quit(exitCode)
-  else:
-    quit(0)
+    if exitCode != 0:
+      finalExitCode = exitCode
+
+  quit(finalExitCode)
+
 
 # ----------------------------------------------------------------------------------------
 #                                    Upgrade Package

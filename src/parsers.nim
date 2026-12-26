@@ -500,12 +500,14 @@ proc loadOrCreateRepoList(fileName: string): JsonNode =
       return newJArray()
 
 proc getSourceType*(target: string): SourceType =
+  let raw = target.strip()
   let clean = target.toLowerAscii().strip()
 
   if clean.startsWith("ppa:"):
     return srcPpa
   elif clean.startsWith("./") or clean.startsWith("../") or
-    clean.startsWith("/") or clean.startsWith("file://") or fileExists(target):
+    clean.startsWith("/") or clean.startsWith("~/") or
+    clean.startsWith("file://") or fileExists(expandTilde(raw)):
     return srcLocalFile
   elif clean.contains("github.com"):
     return srcGithubRepo
