@@ -348,7 +348,7 @@ proc installGitPkg(pkgMan: string, pkgEntry: JsonNode) {.async.} =
 
   # Install Packages by Type
   case pkgType
-  of Deb, Rpm, Pacman:
+  of Deb, Rpm, Pacman, Apk:
     infoMsg("Installing native package...")
     let exitCode = runNativeCommand(pkgMan, actInstall, downloadPath)
     if exitCode == 0:
@@ -606,7 +606,7 @@ proc removePkg(pkgMan: string, targets: seq[string]) =
 
     # Remove Packages by Type
     case pkgType
-    of Deb, Rpm, Pacman:
+    of Deb, Rpm, Pacman, Apk:
       debug "Tracked package \'", pkgName, "\' is a native system asset. Offloading to atomic system execution list..."
       nativeTargets.add(pkgName)
 

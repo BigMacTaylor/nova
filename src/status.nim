@@ -92,7 +92,7 @@ proc showPkgStatus(pkgMan: string, targetStr: string) =
       try: parseEnum[PkgType](entry.getOrDefault("pkg_type").getStr("Binary"))
       except ValueError: Binary
 
-    if pkgType notin {Deb, Rpm, Pacman}:
+    if pkgType notin {Deb, Rpm, Pacman, Apk}:
       let pkgName = entry.getOrDefault("pkg_name").getStr("")
 
       # Get currently installed version

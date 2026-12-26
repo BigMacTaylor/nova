@@ -50,6 +50,7 @@ proc getBestAsset*(releasesJson: JsonNode, repoPath, pkgMan, cpuArch: string,
     of "apt", "nala": "deb"
     of "dnf", "yum", "zypper": "rpm"
     of "pacman": "pkg.tar.zst"
+    of "apk": "apk"
     else: ""
 
   # Normalize JSON structure to always be an array sequence
@@ -118,12 +119,14 @@ proc getBestAsset*(releasesJson: JsonNode, repoPath, pkgMan, cpuArch: string,
       let archMatch = matchesArch(assetName, cpuArch)
       let universalMatch = isUniversal(assetName)
 
-      # Native packages (.deb, .rpm, .pkg.tar.zst)
+      # Native packages (.deb, .rpm, .pkg.tar.zst, .apk)
       if pkgExtension.len > 0 and assetName.endsWith("." & pkgExtension):
         detectedType = case pkgExtension
           of "deb": Deb
           of "rpm": Rpm
-          else: Pacman
+          of "pacman", "pkg.tar.zst": Pacman
+          of "apk": Apk
+          else: Binary
         if archMatch: formatScore = 30 # Highest priority
         elif universalMatch: formatScore = 28 # Slightly lower score so exact matches win
         else: continue

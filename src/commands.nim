@@ -117,7 +117,9 @@ proc getNativeCommand(pkgMan: string, action: Action, target: string = ""): stri
   of "apk":
     case action
     of actSearch:        "apk search " & target
-    of actInstall:       su & "apk add " & target
+    of actInstall:
+      if (".apk" in target) or (fileExists(target)): su & "apk add --allow-untrusted " & target
+      else: su & "apk add " & target
     of actReinstall:     su & "apk add --force-refresh " & target
     of actRemove:        su & "apk del " & target
     of actAutoremove:    "echo 'Alpine manages dependencies automatically upon removal.'"

@@ -41,6 +41,7 @@ type PkgType* = enum
   Deb
   Rpm
   Pacman
+  Apk
   AppImage
   Flatpak
   Snap
