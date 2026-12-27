@@ -144,10 +144,17 @@ proc installBinary(pkgName, downloadPath: string) =
   try:
     if binaryPath.len > 0 and fileExists(binaryPath):
       let finalDest = localBinDir / pkgName
-      copyFile(binaryPath, finalDest)
-      
-      # Set binary execution permissions (0o755)
-      setFilePermissions(finalDest, {fpUserRead, fpUserWrite, fpUserExec, fpGroupRead, fpGroupExec, fpOthersRead, fpOthersExec})
+      let tempDest = finalDest & ".tmp." & $getpid()
+      defer: discard tryRemoveFile(tempDest)
+
+      # Copy into the SAME filesystem/directory so moveFile can use atomic rename
+      copyFile(binaryPath, tempDest)
+
+      # Set binary execution permissions (0o755) before swapping
+      setFilePermissions(tempDest, {fpUserRead, fpUserWrite, fpUserExec, fpGroupRead, fpGroupExec, fpOthersRead, fpOthersExec})
+
+      # Atomically replace the target binary (avoids ETXTBSY if running)
+      moveFile(tempDest, finalDest)
 
       successMsg("Successfully installed binary to ", finalDest)
       infoMsg("Ensure \'", localBinDir, "\' is exported to your system $PATH ")
@@ -366,14 +373,19 @@ proc installGitPkg(pkgMan: string, pkgEntry: JsonNode) {.async.} =
 
     #let binaryName = if pkgName.len > 0: pkgName else: splitFile(downloadPath).name
     let pkgPath = localBinDir / pkgName
+    let tempPkgPath = pkgPath & ".tmp." & $getpid()
+    defer: discard tryRemoveFile(tempPkgPath)
 
     try:
-      # Copy asset from temporary dir to local bin path
-      copyFile(downloadPath, pkgPath)
-      
-      # Add execution permissions (0o755)
-      let perms = getFilePermissions(pkgPath)
-      setFilePermissions(pkgPath, perms + {fpUserExec, fpGroupExec, fpOthersExec})
+      # Copy into the SAME filesystem/directory so moveFile can use atomic rename
+      copyFile(downloadPath, tempPkgPath)
+
+      # Add execution permissions (0o755) before swapping
+      let perms = getFilePermissions(tempPkgPath)
+      setFilePermissions(tempPkgPath, perms + {fpUserExec, fpGroupExec, fpOthersExec})
+
+      # Atomically replace the target binary (avoids ETXTBSY if running)
+      moveFile(tempPkgPath, pkgPath)
 
       successMsg("Successfully installed AppImage to ", pkgPath)
       infoMsg("Ensure \'", localBinDir, "\' is exported to your system $PATH ")
