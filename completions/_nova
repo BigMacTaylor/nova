@@ -1,0 +1,54 @@
+#compdef nova
+
+_nova() {
+    local -a actions
+    actions=(
+        'search:Search for packages'
+        'install:Install packages or local files'
+        'reinstall:Reinstall packages'
+        'remove:Remove packages'
+        'rm:Remove packages'
+        'autoremove:Remove unused dependencies'
+        'refresh:Refresh package databases and Git repos'
+        'update:Refresh package databases and Git repos'
+        'upgrade:Upgrade installed packages'
+        'add:Add a Git repository or PPA'
+        'repo-add:Add a Git repository or PPA'
+        'remove-repo:Remove a tracked repository'
+        'repo-remove:Remove a tracked repository'
+        'list:List available package versions'
+        'list-repos:List configured repositories'
+        'list-installed:List installed packages'
+        'list-updates:List available updates'
+        'status:Show package installation status'
+        'stat:Show package installation status'
+        'show:Show package details'
+        'info:Show package details'
+        'history:Show transaction history'
+    )
+
+    _arguments -C \
+        '(-h --help)'{-h,--help}'[Show help message]' \
+        '--help-all[Show detailed help message]' \
+        '(-v --version)'{-v,--version}'[Show version]' \
+        '--musl[Prefer musl builds]' \
+        '--prerelease[Include prerelease versions]' \
+        '--no-verify[Disable SSL verification]' \
+        '1:action:->action' \
+        '*::arg:->args'
+
+    case "$state" in
+        action)
+            _describe 'action' actions
+            ;;
+        args)
+            case "$line[1]" in
+                install|reinstall)
+                    _files -g '*.(deb|rpm|pkg.tar.zst|pkg.tar.xz|pkg.tar|apk|AppImage|appimage)(-.)'
+                    ;;
+            esac
+            ;;
+    esac
+}
+
+_nova "$@"

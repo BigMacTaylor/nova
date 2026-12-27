@@ -1,0 +1,117 @@
+.TH NOVA 1 "December 2026" "nova" "User Commands"
+.SH NAME
+nova \- package manager wrapper that installs packages from Git releases
+.SH SYNOPSIS
+.B nova
+[\fIOPTIONS\fR] \fICOMMAND\fR [\fIARGS\fR...]
+.SH DESCRIPTION
+.B nova
+unifies command-line syntax across native package managers and installs and updates binaries, AppImages, and native packages directly from Git repositories.
+.SH OPTIONS
+.TP
+.BR \-h ", " \-\-help
+Show basic help message and exit.
+.TP
+.BR \-\-help\-all
+Show detailed help message and exit.
+.TP
+.BR \-v ", " \-\-version
+Show version number and exit.
+.SS Testing Options
+.TP
+.BR \-\-musl
+Prefer musl over glibc binaries.
+.TP
+.BR \-\-prerelease
+Allow beta, rc, and nightly versions over stable releases.
+.TP
+.BR \-\-no\-verify
+Disable SSL/TLS certificate verification.
+.SH COMMANDS
+.SS Package Management
+.TP
+.B search \fIQUERY\fR
+Search for a package.
+.TP
+.B install \fITARGET\fR...
+Install package \fIname\fR, local file, or repository \fIowner/repo\fR.
+.TP
+.B reinstall \fITARGET\fR...
+Reinstall one or more packages.
+.TP
+.BR remove ", " rm " \fITARGET\fR..."
+Remove one or more packages.
+.TP
+.B autoremove
+Automatically clean up unused dependencies.
+.SS System & Upgrade
+.TP
+.BR update ", " refresh
+Refresh the package cache and tracked repositories.
+.TP
+.B upgrade \fR[\fITARGET\fR...]
+Upgrade all packages or specified targets.
+.SS Repository Management
+.TP
+.BR add\-repo ", " repo\-add ", " add " \fITARGET\fR..."
+Track a new system or Git repository (\fIowner/repo\fR).
+.TP
+.BR remove\-repo ", " repo\-remove " \fITARGET\fR..."
+Remove a repository from the tracking list.
+.SS Info & Query
+.TP
+.B list \fIPACKAGE\fR
+List all installed versions of a package.
+.TP
+.B list\-repos
+List tracked repositories.
+.TP
+.B list\-installed
+List installed packages.
+.TP
+.BR list\-updates ", " list\-upgrades
+List available updates.
+.TP
+.BR status ", " stat " \fIPACKAGE\fR"
+Show install status, version, and size of a package.
+.TP
+.BR info ", " show " \fIPACKAGE\fR"
+Display detailed information about a package.
+.TP
+.B history
+Show package installation history.
+.SH FILES
+.TP
+.I ~/.local/share/nova/repositories.json
+Manifest file tracking added Git repositories and installed versions.
+.TP
+.I ~/.local/bin/
+Default installation directory for standalone binaries and AppImages.
+.SH EXAMPLES
+.PP
+Add a shorthand GitHub repository and install:
+.PP
+.RS
+.nf
+nova add-repo burntsushi/ripgrep
+nova install ripgrep
+.fi
+.RE
+.PP
+Add a full URL repository and install:
+.PP
+.RS
+.nf
+nova add-repo https://github.com
+nova install griddle
+.fi
+.RE
+.PP
+Get information about installed packages:
+.PP
+.RS
+.nf
+nova list neovim
+nova stat btop
+.fi
+.RE
