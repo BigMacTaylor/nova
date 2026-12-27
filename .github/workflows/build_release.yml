@@ -2,6 +2,7 @@ name: Build Release
 
 env:
   MY_APP: "nova"
+  NFPM_VERSION: "2.49.0"
 
 on:
   release:
@@ -29,6 +30,8 @@ jobs:
     steps:
       - name: Checkout repository
         uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
 
       # --- ENVIRONMENT SETUP BRANCHES ---
 
@@ -41,7 +44,7 @@ jobs:
       - name: Install Release CLI Dependencies (Ubuntu GLIBC)
         if: matrix.target == 'glibc'
         run: |
-          sudo apt-get update && sudo apt-get install -y gh file tar curl
+          sudo apt-get update && sudo apt-get install -y gh file tar curl lintian jq
 
       # Install Nim, static musl OpenSSL, and verification tools via apk
       - name: Set up Nim and Dependencies (Alpine MUSL)
@@ -58,80 +61,19 @@ jobs:
         run: |
           nimpretty --check src/*.nim
 
-      # Compile regular dynamically-linked binary
+      # Compile dynamically-linked GLIBC binary
       - name: Build Nim Release Binary (GLIBC)
         if: matrix.target == 'glibc'
         run: |
-          mkdir -p dist-bins/ glibc-bin/
-          nim c -d:release -d:ssl -d:openssl3 --passL:"-s" -o:glibc-bin/${{ env.MY_APP }} src/${{ env.MY_APP }}.nim
-          tar -czf dist-bins/${{ env.MY_APP }}-linux-${{ matrix.suffix }}-amd64.tar.gz -C glibc-bin/ ${{ env.MY_APP }}
+          mkdir -p dist-bins/ bin/
+          nim c -d:release -d:ssl -d:openssl3 --passL:"-s" -o:bin/${{ env.MY_APP }} src/${{ env.MY_APP }}.nim
+          tar -czf dist-bins/${{ env.MY_APP }}-linux-${{ matrix.suffix }}-amd64.tar.gz -C bin/ ${{ env.MY_APP }} -C .. completions/ man/ LICENSE
 
-      # --- DEB & RPM PACKAGE GENERATION WITH NFPM ---
-
-      - name: Generate Dynamic nFPM Config (GLIBC)
-        if: matrix.target == 'glibc'
-        run: |
-          VERSION="${{ github.event.release.tag_name }}"
-          VERSION="${VERSION#v}" # Strips 'v' prefix if present
-          
-          cat <<EOF > nfpm.yaml
-          name: "${{ env.MY_APP }}"
-          arch: "amd64"
-          platform: "linux"
-          version: "${VERSION}"
-          section: "utils"
-          priority: "optional"
-          maintainer: "Mac Taylor <noreply@github.com>"
-          homepage: "https://github.com/${{ github.repository }}"
-          license: "MIT"
-          description: |-
-            Next Generation Package Manager
-            A distro-agnostic package manager that installs packages directly from GitHub
-          contents:
-            - src: "glibc-bin/${{ env.MY_APP }}"
-              dst: "/usr/bin/${{ env.MY_APP }}"
-              file_info:
-                mode: 0755
-          overrides:
-            deb:
-              depends:
-                - libc6 (>= 2.35)
-            rpm:
-              depends:
-                - libc.so.6(GLIBC_2.35)(64bit)
-          deb:
-            # Compression algorithm (gzip (default), zstd, xz or none).
-            # Optionally compression level (gzip:-1 (default), gzip:1, gzip:9, zstd:1, zstd:19)
-            compression: xz
-          # Custom configuration applied only to the RPM packager.
-          rpm:
-            compression: xz
-            buildhost: fedora
-
-          EOF
-
-      - name: Download and Install nFPM Binary (GLIBC)
-        if: matrix.target == 'glibc'
-        run: |
-          NFPM_VERSION="2.49.0"
-          curl -sSLO "https://github.com/goreleaser/nfpm/releases/download/v${NFPM_VERSION}/nfpm_${NFPM_VERSION}_Linux_x86_64.tar.gz"
-          mkdir -p nfpm-cli
-          tar -xzf nfpm_${NFPM_VERSION}_Linux_x86_64.tar.gz -C nfpm-cli/
-          sudo mv nfpm-cli/nfpm /usr/local/bin/
-          rm -rf nfpm_${NFPM_VERSION}_Linux_x86_64.tar.gz nfpm-cli/
-          nfpm --version
-
-      - name: Build DEB and RPM Packages via nFPM CLI
-        if: matrix.target == 'glibc'
-        run: |
-          nfpm package --config nfpm.yaml --target dist-bins/ --packager deb
-          nfpm package --config nfpm.yaml --target dist-bins/ --packager rpm
-
-      # Compile statically-linked musl binary
+      # Compile statically-linked MUSL binary
       - name: Build Nim Release Binary (MUSL)
         if: matrix.target == 'musl'
         run: |
-          mkdir -p dist-bins/ musl-bin/
+          mkdir -p dist-bins/ bin/
           nim c -d:release -d:ssl \
             -d:openssl3 \
             --define:sslVersion="3.0.0" \
@@ -143,16 +85,98 @@ jobs:
             --passL:"/usr/lib/libcrypto.a" \
             --passL:"/usr/lib/libz.a" \
             --passL:"-lpthread" \
-            -o:musl-bin/${{ env.MY_APP }} \
+            -o:bin/${{ env.MY_APP }} \
             src/${{ env.MY_APP }}.nim
-          tar -czf dist-bins/${{ env.MY_APP }}-linux-${{ matrix.suffix }}-amd64.tar.gz -C musl-bin/ ${{ env.MY_APP }}
+          tar -czf dist-bins/${{ env.MY_APP }}-linux-${{ matrix.suffix }}-amd64.tar.gz -C bin/ ${{ env.MY_APP }} -C .. completions/ man/ LICENSE
 
       # Verification check for musl build
       - name: Verify Binary is Static (MUSL)
         if: matrix.target == 'musl'
         run: |
-          file musl-bin/${{ env.MY_APP }}
-          ! ldd musl-bin/${{ env.MY_APP }} 2>&1 | grep -q "Not a valid dynamic program" || echo "Verified: Fully static!"
+          file bin/${{ env.MY_APP }}
+          ! ldd bin/${{ env.MY_APP }} 2>&1 | grep -q "Not a valid dynamic program" || echo "Verified: Fully static!"
+
+      # --- CHANGELOG GENERATION ---
+
+      - name: Generate Changelog (GLIBC)
+        if: matrix.target == 'glibc'
+        run: |
+          gzip -9nf -k man/nova.1
+          VERSION="${GITHUB_REF_NAME#v}"
+          DATE_ISO=$(date -u +%Y-%m-%dT%H:%M:%SZ)
+          PREV_TAG=$(git describe --tags --abbrev=0 "${GITHUB_REF_NAME}^" 2>/dev/null || echo "")
+
+          if [ -n "$PREV_TAG" ]; then
+            COMMITS=$(git log "${PREV_TAG}..${GITHUB_REF_NAME}" --pretty=format:"%H|%s")
+          else
+            COMMITS=$(git log -n 10 --pretty=format:"%H|%s")
+          fi
+
+          {
+            echo "- semver: \"${VERSION}-1\""
+            echo "  date: ${DATE_ISO}"
+            echo "  packager: \"Mac Taylor <noreply@github.com>\""
+            echo "  changes:"
+            if [ -n "$COMMITS" ]; then
+              printf '%s\n' "$COMMITS" | while IFS='|' read -r HASH MSG; do
+                SAFE_MSG=$(printf '%s' "$MSG" | jq -Rs .)
+                echo "    - commit: ${HASH}"
+                echo "      note: ${SAFE_MSG}"
+              done
+            else
+              echo "    - note: \"Release ${VERSION}\""
+            fi
+            echo "  deb:"
+            echo "    urgency: medium"
+            echo "    distributions:"
+            echo "      - stable"
+          } > changelog.yml
+
+      - name: Create Dummy Changelog for nFPM (MUSL)
+        if: matrix.target == 'musl'
+        run: |
+          gzip -9n -k man/nova.1
+          VERSION="${GITHUB_REF_NAME#v}"
+          DATE_ISO=$(date -u +%Y-%m-%dT%H:%M:%SZ)
+          cat <<EOF > changelog.yml
+          - semver: "${VERSION}"
+            date: ${DATE_ISO}
+            packager: "Mac Taylor <noreply@github.com>"
+            changes:
+              - note: "Release build"
+          EOF
+
+      # --- NFPM SETUP & PACKAGING ---
+
+      - name: Download and Install nFPM Binary
+        run: |
+          curl -sSLO "https://github.com/goreleaser/nfpm/releases/download/v${NFPM_VERSION}/nfpm_${NFPM_VERSION}_Linux_x86_64.tar.gz"
+          mkdir -p nfpm-cli
+          tar -xzf nfpm_${{ env.NFPM_VERSION }}_Linux_x86_64.tar.gz -C nfpm-cli/
+          mv nfpm-cli/nfpm /usr/local/bin/ || sudo mv nfpm-cli/nfpm /usr/local/bin/
+          rm -rf nfpm_${{ env.NFPM_VERSION }}_Linux_x86_64.tar.gz nfpm-cli/
+          nfpm --version
+
+      - name: Build DEB, RPM, and Arch Packages via nFPM (GLIBC)
+        if: matrix.target == 'glibc'
+        run: |
+          export VERSION="${GITHUB_REF_NAME#v}"
+          export REPO_URL="${GITHUB_SERVER_URL}/${GITHUB_REPOSITORY}"
+          nfpm package --config nfpm.yaml --target dist-bins/ --packager deb
+          nfpm package --config nfpm.yaml --target dist-bins/ --packager rpm
+          nfpm package --config nfpm.yaml --target dist-bins/ --packager archlinux
+
+      - name: Verify DEB Package with Lintian
+        if: matrix.target == 'glibc'
+        run: |
+          lintian dist-bins/*.deb
+
+      - name: Build Alpine APK Package via nFPM (MUSL)
+        if: matrix.target == 'musl'
+        run: |
+          export VERSION="${GITHUB_REF_NAME#v}"
+          export REPO_URL="${GITHUB_SERVER_URL}/${GITHUB_REPOSITORY}"
+          nfpm package --config nfpm.yaml --target dist-bins/ --packager apk
 
       # --- CHECKSUM GENERATION ---
 
@@ -160,7 +184,7 @@ jobs:
       - name: Generate Checksums
         run: |
           cd dist-bins/
-          for file in *.{tar.gz,deb,rpm}; do
+          for file in *.tar.gz *.deb *.rpm *.apk *.pkg.tar.zst; do
             [ -f "$file" ] || continue
             sha256sum "$file" > "$file".sha256
           done
