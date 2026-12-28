@@ -95,6 +95,9 @@ proc installBinary(pkgName, downloadPath: string): bool =
   let uid = getuid()
   let localBinDir = os.getHomeDir() / ".local/bin"
   let extractWorkspace = getTempDir() / "nova-binary-extract-" & $uid
+  defer:
+    if dirExists(extractWorkspace):
+      try: removeDir(extractWorkspace) except CatchableError: discard
 
   if not dirExists(localBinDir):
     createDir(localBinDir)
@@ -115,9 +118,6 @@ proc installBinary(pkgName, downloadPath: string): bool =
     if dirExists(extractWorkspace):
       try: removeDir(extractWorkspace) except CatchableError: discard
     createDir(extractWorkspace)
-    defer:
-      if dirExists(extractWorkspace):
-        try: removeDir(extractWorkspace) except CatchableError: discard
 
     try:
       if not extractArchive(downloadPath, extractWorkspace):
