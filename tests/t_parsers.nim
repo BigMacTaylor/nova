@@ -1,7 +1,7 @@
 ## Test suite for nova.
 ## Exercises module functionality using the standard unittest framework.
 
-import std/[unittest]
+import std/[unittest, json]
 import ../src/nova
 
 # Repository Test Cases
@@ -208,3 +208,30 @@ suite "Asset Validation Tests":
       let parsedVersion = normalizeVersion(tc.asset)
       check parsedVersion == tc.ver
       checkpoint "[PASS] Idx (" & $idx & "): " & tc.asset
+
+suite "Action Parsing and Manifest Lookup Tests":
+  test "Parse Action Aliases":
+    check parseAction("install") == actInstall
+    check parseAction("rm") == actRemove
+    check parseAction("remove") == actRemove
+    check parseAction("refresh") == actRefresh
+    check parseAction("update") == actRefresh
+    check parseAction("upgrade") == actUpgrade
+    check parseAction("add") == actAddRepo
+    check parseAction("add-repo") == actAddRepo
+    check parseAction("repo-add") == actAddRepo
+    check parseAction("stat") == actStatus
+    check parseAction("show") == actInfo
+    check parseAction("UNKNOWN-CMD") == actUnknown
+
+  test "Find Package in Manifest":
+    let manifest = parseJson("""[
+      {"repo": "sharkdp/bat", "pkg_name": "bat", "version": "0.24.0"},
+      {"repo": "BigMacTaylor/nova", "pkg_name": "nova", "version": "0.1.2"}
+    ]""")
+    check findInManifest(manifest, "bat") == 0
+    check findInManifest(manifest, "BAT") == 0
+    check findInManifest(manifest, "sharkdp/bat") == 0
+    check findInManifest(manifest, "https://github.com/BigMacTaylor/nova") == 1
+    check findInManifest(manifest, "https://github.com") == -1
+    check findInManifest(manifest, "nonexistent") == -1

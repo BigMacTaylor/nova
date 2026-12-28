@@ -46,7 +46,7 @@ proc downloadPkg(downloadUrl: string): Future[string] {.async.} =
   finally:
     client.close()
 
-proc findInManifest(repoList: JsonNode, targetStr: string): int =
+proc findInManifest*(repoList: JsonNode, targetStr: string): int =
   ## Iterates through the manifest and returns the index of the matching package.
   ## Returns -1 if no matching package or repository name is found.
   let targetLower = targetStr.toLowerAscii()

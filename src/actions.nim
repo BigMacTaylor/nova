@@ -12,7 +12,7 @@ proc handleInfoFallback(target: string): int =
   errorMsg("Could not find package info for \'", target, "\' natively or via Flatpak/Snap.")
   return 1
 
-proc parseAction(arg: string): Action =
+proc parseAction*(arg: string): Action =
   case arg.toLowerAscii()
   of "search": actSearch
   of "install": actInstall

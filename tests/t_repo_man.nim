@@ -14,7 +14,14 @@ let testJson = parseJson("""[
   {
     "tag_name": "v2.5.0",
     "prerelease": false,
-    "assets": [{"name": "app_2.5.0_amd64.deb", "browser_download_url": "https://git/stable"}]
+    "assets": [
+      {"name": "app_2.5.0-x86_64.pkg.tar.zst", "browser_download_url": "https://git/stable/app_2.5.0-x86_64.pkg.tar.zst"},
+      {"name": "app_2.5.0.x86_64.rpm", "browser_download_url": "https://git/stable/app_2.5.0.x86_64.rpm"},
+      {"name": "app_2.5.0_amd64.deb", "browser_download_url": "https://git/stable/app_2.5.0_amd64.deb"},
+      {"name": "app_2.5.0_amd64_x86_64.apk", "browser_download_url": "https://git/stable/app_2.5.0_amd64_x86_64.apk"},
+      {"name": "App-2.5.0-x86_64.AppImage", "browser_download_url": "https://git/stable/App-2.5.0-x86_64.AppImage"},
+      {"name": "app-2.5.0-x86_64-unknown-linux-gnu.tar.gz", "browser_download_url": "https://git/stable/app-2.5.0-x86_64-unknown-linux-gnu.tar.gz"},
+    ]
   }
 ]""")
 
@@ -102,6 +109,16 @@ suite "Repo Parsing Tests":
     check(asset.version == "2.70.0")
     check(asset.downloadUrl == "https://github.com/fastfetch-cli/fastfetch/releases/download/2.70.0/fastfetch-linux-amd64.deb")
 
+    # Run a test targeting apt on x86_64 architecture
+    asset = getBestAsset(yaziJson, "sxyazi/yazi", "apt", "amd64", false, false)
+    check(asset.name == "sxyazi/yazi")
+    check(asset.prerelease == false)
+    check(asset.preferMusl == false)
+    check(asset.pkgName == "yazi")
+    check(asset.pkgType == Deb)
+    check(asset.version == "26.9.1")
+    check(asset.downloadUrl == "https://github.com/sxyazi/yazi/releases/download/v26.9.1/yazi-x86_64-unknown-linux-gnu.deb")
+
     # Run a test targeting dnf on x86_64 architecture
     asset = getBestAsset(fastfetchJson, "fastfetch-cli/fastfetch", "dnf", "amd64", false, false)
     check(asset.name == "fastfetch-cli/fastfetch")
@@ -113,7 +130,28 @@ suite "Repo Parsing Tests":
     check(asset.downloadUrl == "https://github.com/fastfetch-cli/fastfetch/releases/download/2.70.0/fastfetch-linux-amd64.rpm")
 
     # Run a test targeting pacman on x86_64 architecture
-    asset = getBestAsset(fastfetchJson, "fastfetch-cli/fastfetch", "pacman", "amd64", false, false)
+    asset = getBestAsset(testJson, "owner/repo", "pacman", "amd64", false, false)
+    check(asset.name == "owner/repo")
+    check(asset.prerelease == false)
+    check(asset.preferMusl == false)
+    check(asset.pkgName == "app")
+    check(asset.pkgType == Pacman)
+    check(asset.version == "2.5.0")
+    check(asset.downloadUrl == "https://git/stable/app_2.5.0-x86_64.pkg.tar.zst")
+
+    # Run a test targeting apk on x86_64 architecture
+    asset = getBestAsset(testJson, "owner/repo", "apk", "amd64", false, false)
+    check(asset.name == "owner/repo")
+    check(asset.prerelease == false)
+    check(asset.preferMusl == false)
+    check(asset.pkgName == "app")
+    check(asset.pkgType == Apk)
+    check(asset.version == "2.5.0")
+    check(asset.downloadUrl == "https://git/stable/app_2.5.0_amd64_x86_64.apk")
+
+  test "Get Fallback Package Format":
+    # Run a test targeting pacman on x86_64 architecture
+    var asset = getBestAsset(fastfetchJson, "fastfetch-cli/fastfetch", "pacman", "amd64", false, false)
     check(asset.name == "fastfetch-cli/fastfetch")
     check(asset.prerelease == false)
     check(asset.preferMusl == false)
@@ -122,15 +160,12 @@ suite "Repo Parsing Tests":
     check(asset.version == "2.70.0")
     check(asset.downloadUrl == "https://github.com/fastfetch-cli/fastfetch/releases/download/2.70.0/fastfetch-linux-amd64.tar.gz")
 
-    # Run a test targeting apt on x86_64 architecture
-    asset = getBestAsset(yaziJson, "sxyazi/yazi", "apt", "amd64", false, false)
-    check(asset.name == "sxyazi/yazi")
-    check(asset.prerelease == false)
-    check(asset.preferMusl == false)
-    check(asset.pkgName == "yazi")
-    check(asset.pkgType == Deb)
-    check(asset.version == "26.9.1")
-    check(asset.downloadUrl == "https://github.com/sxyazi/yazi/releases/download/v26.9.1/yazi-x86_64-unknown-linux-gnu.deb")
+    # Distro without a native package format (e.g., xbps/emerge) picks AppImage over .tar.gz
+    asset = getBestAsset(testJson, "owner/repo", "xbps", "amd64", false, false)
+    check(asset.pkgName == "app")
+    check(asset.pkgType == AppImage)
+    check(asset.version == "2.5.0")
+    check(asset.downloadUrl == "https://git/stable/App-2.5.0-x86_64.AppImage")
 
   test "Get Native Architecture":
     # Run test specifying explicit CPU parameter, such as "arm64"
@@ -156,15 +191,15 @@ suite "Repo Parsing Tests":
 
   test "Pre-Release Filtering":
     # Enable parsing prereleases
-    var asset = getBestAsset(testJson, "mac-taylor/app", "apt", "amd64", true, false)
+    var asset = getBestAsset(testJson, "owner/repo", "apt", "amd64", true, false)
     check(asset.prerelease == true)
     check(asset.version == "3.0.0")
     check(asset.downloadUrl == "https://git/unstable")
 
-    asset = getBestAsset(testJson, "mac-taylor/app", "apt", "amd64", false, false)
+    asset = getBestAsset(testJson, "owner/repo", "apt", "amd64", false, false)
     check(asset.prerelease == false)
     check(asset.version == "2.5.0")
-    check(asset.downloadUrl == "https://git/stable")
+    check(asset.downloadUrl == "https://git/stable/app_2.5.0_amd64.deb")
 
     asset = getBestAsset(yaziJson, "sxyazi/yazi", "apt", "amd64", true, false)
     check(asset.prerelease == true)
@@ -201,15 +236,36 @@ suite "Repo Parsing Tests":
     check(asset.downloadUrl == "https://github.com/fastfetch-cli/fastfetch/releases/download/2.70.0/fastfetch-linux-amd64.rpm")
     check(asset.preferMusl == true)
 
-  test "Empty Payload Fallback":
+  test "Null and Malformed JSON Fallback":
+    # Null / failed API response (reproduces 404 Not Found crash fix)
+    var asset = getBestAsset(nil, "owner/repo", "apt", "amd64", false, false)
+    check(asset.name == "")
+    check(asset.downloadUrl == "")
+
+    asset = getBestAsset(newJNull(), "owner/repo", "apt", "amd64", false, false)
+    check(asset.name == "")
+    check(asset.downloadUrl == "")
+
+    # Empty assets fallback
     let emptyJson = parseJson("""[
       {"tag_name": "v1.0.0", "assets": []}
     ]""")
-    
-    let asset = getBestAsset(emptyJson, "mac-taylor/empty", "apt", "amd64", false, false)
+
+    asset = getBestAsset(emptyJson, "owner/empty", "apt", "amd64", false, false)
     
     # Return empty fields if no asset found
     check(asset.name == "")
     check(asset.pkgName == "")
     check(asset.version == "")
+    check(asset.downloadUrl == "")
+
+    # Missing tag_name or browser_download_url
+    let malformedJson = parseJson("""[
+      {"prerelease": false, "assets": [{"name": "app.deb"}]},
+      {"tag_name": "v1.0.0", "assets": [{"name": "app_1.0.0_amd64.deb"}]}
+    ]""")
+
+    asset = getBestAsset(malformedJson, "owner/malformed", "apt", "amd64", false, false)
+
+    check(asset.name == "")
     check(asset.downloadUrl == "")
