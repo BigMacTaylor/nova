@@ -121,34 +121,27 @@ proc main() =
     printHelp()
     quit(0)
 
-  let action = parseAction(firstAction) 
-  case action
-  of actUnknown:
-    errorMsg("Unknown action \'", firstAction, "\'")
+  let action = parseAction(firstAction)
+  if action == actUnknown:
+    errorMsg("Unknown action '", firstAction, "'")
     infoMsg("Use -h for help \n")
     quit(1)
 
-  of actAddRepo, actSearch, actInstall, actReinstall, actRemove, actRemoveRepo, actInfo:
-    if targets.len == 0:
-      errorMsg("The \'", firstAction, "\' command requires at least one argument.")
-      quit(1)
+  const
+    zeroArg = {actAutoremove, actRefresh, actListRepos, actListInstalled, actListUpdates, actHistory}
+    oneArg = {actStatus, actListVersions}
+    multiArg = {actAddRepo, actSearch, actInstall, actReinstall, actRemove, actRemoveRepo, actInfo}
 
-  of actStatus, actListVersions:
-    if targets.len == 0:
-      errorMsg("The \'", firstAction, "\' command requires at least one argument.")
-      quit(1)
-    elif targets.len > 1:
-      errorMsg("The \'", firstAction, "\' command only accepts one argument.")
-      quit(1)
+  if targets.len == 0 and action in (multiArg + oneArg):
+    errorMsg("The '", firstAction, "' command requires at least one argument.")
+    quit(1)
+  elif targets.len > 1 and action in oneArg:
+    errorMsg("The '", firstAction, "' command only accepts one argument.")
+    quit(1)
+  elif targets.len > 0 and action in zeroArg:
+    errorMsg("The '", firstAction, "' command doesn't accept an argument.")
+    quit(1)
 
-  of actAutoremove, actRefresh:
-    if targets.len > 0:
-      errorMsg("The \'", firstAction, "\' command doesn't accept an argument.")
-      quit(1)
-
-  else: discard
-
-  var targetStr = targets.join(" ")
   let pkgMan = getPackageManager()
   if pkgMan == "unknown":
     errorMsg("Could not detect system package manager.")
