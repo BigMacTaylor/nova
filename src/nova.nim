@@ -79,7 +79,7 @@ proc main() =
   var p = initOptParser(
     commandLineParams(), 
     shortNoVal = {'h', 'v'}, 
-    longNoVal = @["help", "version", "musl", "prerelease", "no-verify"]
+    longNoVal = @["help", "help-all", "version", "musl", "prerelease", "no-verify"]
   )
 
   var firstAction = ""
@@ -150,9 +150,9 @@ proc main() =
   let exitCode = executeAction(pkgMan, action, targets)
 
   # Clean up file system caches
-  if targetStr.contains(getTempDir()):
-    discard tryRemoveFile(targetStr)
-    try: removeDir(getTempDir() / "nova-cache-" & $getuid())
+  let cacheDir = getTempDir() / "nova-cache-" & $getuid()
+  if dirExists(cacheDir):
+    try: removeDir(cacheDir)
     except CatchableError: discard
         
   quit(exitCode)

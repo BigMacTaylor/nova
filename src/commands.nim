@@ -78,7 +78,8 @@ proc getNativeCommand(pkgMan: string, action: Action, target: string = ""): stri
     case action
     of actSearch:        "pacman -Ss " & target
     of actInstall:
-      if (".pkg.tar." in target) or (fileExists(target)): su & "pacman -U --noconfirm " & target
+      let unquotedTarget = target.strip(chars = {'\'', '"'})
+      if (".pkg.tar." in target) or (fileExists(unquotedTarget)): su & "pacman -U --noconfirm " & target
       else: su & "pacman -S --noconfirm " & target
     of actReinstall:     su & "pacman -S --noconfirm " & target
     of actRemove:        su & "pacman -R --noconfirm " & target
@@ -118,7 +119,8 @@ proc getNativeCommand(pkgMan: string, action: Action, target: string = ""): stri
     case action
     of actSearch:        "apk search " & target
     of actInstall:
-      if (".apk" in target) or (fileExists(target)): su & "apk add --allow-untrusted " & target
+      let unquotedTarget = target.strip(chars = {'\'', '"'})
+      if (".apk" in target) or (fileExists(unquotedTarget)): su & "apk add --allow-untrusted " & target
       else: su & "apk add " & target
     of actReinstall:     su & "apk add --force-refresh " & target
     of actRemove:        su & "apk del " & target
