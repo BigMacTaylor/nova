@@ -419,12 +419,12 @@ proc removeGitRepo(repoInput: string) =
 #                                    Add
 # ----------------------------------------------------------------------------------------
 
-proc addGitRepo(pkgMan, repoInput: string) {.async.} =
+proc addGitRepo(pkgMan, repoInput: string): Future[bool] {.async.} =
   debug "addGitRepo", repoInput
   let repoPath = getRepoName(repoInput)
   if repoPath.len == 0 or not repoPath.contains("/"):
     errorMsg("Invalid repository format. Use 'owner/repo' or a full GitHub URL.")
-    return
+    return false
 
   let repoList = loadOrCreateRepoList(repoFile)
 
@@ -432,12 +432,12 @@ proc addGitRepo(pkgMan, repoInput: string) {.async.} =
     let entryRepo = entry.getOrDefault("repo").getStr("").toLowerAscii()
     if entryRepo.len > 0 and entryRepo == repoPath.toLowerAscii():
       infoMsg("Repository \'", repoPath, "\' is already in manifest.")
-      return
+      return true
 
   let repoData = await getRepoData(pkgMan, repoPath, prereleaseFlag, preferMuslFlag)
   if repoData.version == "":
     errorMsg("Could not add repo \'", repoPath, "\'")
-    quit(1)
+    return false
 
   let newEntry = %*{
     "repo": repoData.name,
@@ -453,5 +453,7 @@ proc addGitRepo(pkgMan, repoInput: string) {.async.} =
   try:
     writeFile(repoFile, repoList.pretty())
     successMsg("Added \'", repoPath, "\' to manifest")
+    return true
   except IOError:
     errorMsg("Could not save changes to manifest.")
+    return false

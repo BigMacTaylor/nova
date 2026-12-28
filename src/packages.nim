@@ -412,7 +412,8 @@ proc installGitPkg(pkgMan: string, pkgEntry: JsonNode) {.async.} =
 proc installPkg(pkgMan: string, targets: seq[string]) =
   ## Installs packages in manifest, local files, or URLs, sends remaining to native package manager.
   debug "installPkg: Processing targets " & $targets
-  
+
+  var finalExitCode = 0
   var localTargets: seq[string] = @[]
   var nativeTargets: seq[string] = @[]
   let repoList = if fileExists(repoFile): loadOrCreateRepoList(repoFile) else: newJArray()
@@ -423,7 +424,9 @@ proc installPkg(pkgMan: string, targets: seq[string]) =
     # Direct Git Repository URL (acts as force-reinstall)
     if srcType in {srcGithubRepo, srcGitlabRepo}:
       infoMsg("Interpreted input \'", target, "\' as repository URL.")
-      waitFor addGitRepo(pkgMan, target)
+      if not waitFor addGitRepo(pkgMan, target):
+        finalExitCode = 1
+        continue
 
       # Reload manifest to capture the new addition
       let repoName = getRepoName(target).toLowerAscii()
@@ -485,8 +488,6 @@ proc installPkg(pkgMan: string, targets: seq[string]) =
       else:
         debug "Package \'", target, "\' not found in manifest. Sending to native package manager..."
         nativeTargets.add(target)
-
-  var finalExitCode = 0
 
   # Install local package files (e.g., pacman -U, apt install ./foo.deb)
   if localTargets.len > 0:

@@ -33,7 +33,7 @@ proc parseAction(arg: string): Action =
   else: actUnknown
 
 # Actions to run before native commands
-proc runPreExecutionHooks(pkgMan: string, action: Action, targetStr: string, targets: seq[string]) =
+proc runPreExecutionHooks(pkgMan: string, action: Action, targetStr: var string, targets: seq[string]) =
   debug "running pre exec actions"
   case action
   of actInstall:
@@ -51,14 +51,26 @@ proc runPreExecutionHooks(pkgMan: string, action: Action, targetStr: string, tar
       quit(1)
 
   of actAddRepo:
-    if targets.len > 0:
-      for target in targets:
-        if getSourceType(target) in {srcGithubRepo, srcGitlabRepo}:
-          waitFor addGitRepo(pkgMan, target)
-      quit(0)
-    else:
-      errorMsg("The 'add' command requires at least one repository target.")
+    if targets.len == 0:
+      errorMsg("The 'add-repo' command requires at least one repository target.")
       quit(1)
+
+    var hasErrors = false
+    var nativeTargets: seq[string] = @[]
+
+    for target in targets:
+      if getSourceType(target) in {srcGithubRepo, srcGitlabRepo}:
+        if not waitFor addGitRepo(pkgMan, target):
+          hasErrors = true
+      else:
+        nativeTargets.add(target)
+
+    # If all targets were Git repos, exit without falling through
+    if nativeTargets.len == 0:
+      quit(if hasErrors: 1 else: 0)
+
+    # Otherwise, pass the remaining native targets to runNativeCommand
+    targetStr = nativeTargets.join(" ")
 
   of actRemoveRepo:
     if targets.len > 0:
