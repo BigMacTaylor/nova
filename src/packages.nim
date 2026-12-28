@@ -603,6 +603,7 @@ proc removePkgs(pkgMan: string, targets: seq[string]): int =
 
   var finalExitCode = 0
   var nativeTargets: seq[string] = @[]
+  var removedNativeRepos: seq[string] = @[]
   let repoList = if fileExists(repoFile): loadOrCreateRepoList(repoFile) else: newJArray()
 
   for target in targets:
@@ -617,6 +618,7 @@ proc removePkgs(pkgMan: string, targets: seq[string]): int =
     debug "Found package \'", target, "\' in manifest."
     let entry = repoList[foundIndex]
     let pkgName = entry.getOrDefault("pkg_name").getStr("")
+    let repoPath = entry.getOrDefault("repo").getStr("")
     let pkgType =
       try: parseEnum[PkgType](entry.getOrDefault("pkg_type").getStr("Binary"))
       except ValueError: Binary
@@ -632,6 +634,8 @@ proc removePkgs(pkgMan: string, targets: seq[string]): int =
     of Deb, Rpm, Pacman, Apk:
       debug "Tracked package \'", pkgName, "\' is a native system asset. Offloading to atomic system execution list..."
       nativeTargets.add(pkgName)
+      if repoPath.len > 0:
+        removedNativeRepos.add(repoPath)
 
     of AppImage:
       infoMsg("Uninstalling AppImage binary \'", pkgName, "\'...")
@@ -651,6 +655,8 @@ proc removePkgs(pkgMan: string, targets: seq[string]): int =
 
       removeDesktopFile(pkgName)
       successMsg("Successfully removed \'", pkgName, "\' from the system.")
+      if repoPath.len > 0:
+        infoMsg("Note: \'", repoPath, "\' is still tracked in manifest. Run \'nova remove-repo ", repoPath, "\' to untrack.")
 
     of Binary:
       infoMsg("Uninstalling standalone native binary...")
@@ -661,6 +667,8 @@ proc removePkgs(pkgMan: string, targets: seq[string]): int =
         try:
           removeFile(pkgPath)
           successMsg("Successfully uninstalled binary \'", pkgName, "\'")
+          if repoPath.len > 0:
+            infoMsg("Note: \'", repoPath, "\' is still tracked in manifest. Run \'nova remove-repo ", repoPath, "\' to untrack.")
         except OSError:
           errorMsg("Failed to delete binary at: ", pkgPath)
           finalExitCode = 1
@@ -676,10 +684,13 @@ proc removePkgs(pkgMan: string, targets: seq[string]): int =
 
   # Batch remaining targets into one native package manager execution
   if nativeTargets.len > 0:
-    let nativeTargetStr = nativeTargets.join(" ")
-    infoMsg("Passing unmanifested packages to system package manager: ", nativeTargetStr)
+    let nativeTargetStr = nativeTargets.mapIt(quoteShell(it)).join(" ")
+    infoMsg("Passing unmanifested packages to system package manager: ", nativeTargets.join(" "))
     let exitCode = runNativeCommand(pkgMan, actRemove, nativeTargetStr)
     if exitCode != 0:
       finalExitCode = exitCode
+    else:
+      for repoPath in removedNativeRepos:
+        infoMsg("Note: \'", repoPath, "\' is still tracked in manifest. Run \'nova remove-repo ", repoPath, "\' to untrack.")
 
   return finalExitCode
