@@ -215,7 +215,7 @@ proc getNativeCommand(pkgMan: string, action: Action, target: string = ""): stri
     errorMsg("Package manager \'", pkgMan, "\' is not currently supported.")
     quit(1)
 
-proc runNativeCommand(pkgMan: string, action: Action, targetStr: string): int =
+proc runNativeCommand(pkgMan: string, action: Action, targetStr: string = ""): int =
   # Get the native package manager command and execute it
   let nativeCmd = getNativeCommand(pkgMan, action, targetStr)
   if nativeCmd.len == 0:

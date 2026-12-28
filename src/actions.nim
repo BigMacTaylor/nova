@@ -5,12 +5,12 @@
 #
 # ========================================================================================
 
-proc handleInfoFallback(target: string) =
+proc handleInfoFallback(target: string): int =
   for cmd in ["flatpak", "snap"]:
     if hasCommand(cmd) and execCmd(cmd & " info " & target & " 2>/dev/null") == 0:
-      return
+      return 0
   errorMsg("Could not find package info for \'", target, "\' natively or via Flatpak/Snap.")
-  quit(1)
+  return 1
 
 proc parseAction(arg: string): Action =
   case arg.toLowerAscii()
@@ -32,99 +32,79 @@ proc parseAction(arg: string): Action =
   of "history": actHistory
   else: actUnknown
 
-# Actions to run before native commands
-proc runPreExecutionHooks(pkgMan: string, action: Action, targetStr: var string, targets: seq[string]) =
-  debug "running pre exec actions"
+proc executeAction(pkgMan: string, action: Action, targets: seq[string]): int =
+  ## Dispatches an action across native package managers and Git handlers,
+  ## returning a final exit code.
+  debug "executing action: ", action
+
   case action
   of actInstall:
-    if targets.len > 0:
-      installPkg(pkgMan, targets)
-    else:
-      errorMsg("The 'install' command requires at least one package argument.")
-      quit(1)
+    return installPkgs(pkgMan, targets)
 
   of actRemove:
-    if targets.len > 0:
-      removePkg(pkgMan, targets)
-    else:
-      errorMsg("The 'remove' command requires at least one package argument.")
-      quit(1)
+    return removePkgs(pkgMan, targets)
 
   of actAddRepo:
-    if targets.len == 0:
-      errorMsg("The 'add-repo' command requires at least one repository target.")
-      quit(1)
-
-    var hasErrors = false
-    var nativeTargets: seq[string] = @[]
-
-    for target in targets:
-      if getSourceType(target) in {srcGithubRepo, srcGitlabRepo}:
-        if not waitFor addGitRepo(pkgMan, target):
-          hasErrors = true
-      else:
-        nativeTargets.add(target)
-
-    # If all targets were Git repos, exit without falling through
-    if nativeTargets.len == 0:
-      quit(if hasErrors: 1 else: 0)
-
-    # Otherwise, pass the remaining native targets to runNativeCommand
-    targetStr = nativeTargets.join(" ")
+    return addRepos(pkgMan, targets)
 
   of actRemoveRepo:
-    if targets.len > 0:
-      for target in targets:
-        if getSourceType(target) in {srcGithubRepo, srcGitlabRepo}:
-          removeGitRepo(target)
-      quit(0)
-    else:
-      errorMsg("The 'remove-repo' command requires at least one repository target.")
-      quit(1)
+    return removeRepos(pkgMan, targets)
+
+  of actRefresh:
+    let exitCode = runNativeCommand(pkgMan, action)
+    waitFor refreshGitRepos(pkgMan)
+    return exitCode
 
   of actUpgrade:
     if targets.len > 0:
-      upgradePkg(pkgMan, targets)
+      return upgradePkgs(pkgMan, targets)
+    else:
+      let exitCode = runNativeCommand(pkgMan, action)
+      waitFor upgradeGitRepos(pkgMan)
+      return exitCode
 
   of actListRepos:
     styledEcho(fgWhite, styleBright, " System Repositories:", resetStyle)
+    let exitCode = runNativeCommand(pkgMan, action)
+    listGitRepos(pkgMan)
+    return exitCode
 
   of actListInstalled:
     styledEcho(fgWhite, styleBright, " Installed System Packages:", resetStyle)
+    let exitCode = runNativeCommand(pkgMan, action)
+    listGitPkgs(pkgMan)
+    return exitCode
 
   of actListUpdates:
     styledEcho(fgWhite, styleBright, " Available System Updates:", resetStyle)
+    let exitCode = runNativeCommand(pkgMan, action)
+    listGitUpdates(pkgMan)
+    return exitCode
 
   of actListVersions:
-    listPkgVersions(pkgMan, targetStr)
-    quit(0)
+    listPkgVersions(pkgMan, targets[0])
+    return 0
 
   of actStatus:
-    showPkgStatus(pkgMan, targetStr)
-    quit(0)
+    showPkgStatus(pkgMan, targets[0])
+    return 0
 
   of actInfo:
+    let targetStr = targets.mapIt(quoteShell(it)).join(" ")
     let nativeCmd = getNativeCommand(pkgMan, action, targetStr)
     let (output, exitCode) = execCmdEx(nativeCmd)
     if exitCode == 0:
       echo output.strip()
-      quit(0)
-    else:
-      debug "Native lookup missed. Cascading down..."
-      handleInfoFallback(targetStr)
-      quit(0)
+      return 0
+    debug "Native lookup missed. Cascading down..."
+    return handleInfoFallback(targetStr)
 
-  else:
-    # Allow other standard actions to flow through cleanly
-    discard
+  of actSearch, actReinstall:
+    let targetStr = targets.mapIt(quoteShell(it)).join(" ")
+    return runNativeCommand(pkgMan, action, targetStr)
 
-# Actions to run after native commands
-proc runPostExecutionHooks(pkgMan: string, action: Action, targetStr: string) =
-  debug "running post exec actions"
-  case action
-  of actRefresh:       waitFor refreshGitRepos(pkgMan)
-  of actUpgrade:       waitFor upgradeGitRepos(pkgMan)
-  of actListRepos:     listGitRepos(pkgMan)
-  of actListInstalled: listGitPkgs(pkgMan)
-  of actListUpdates:   listGitUpdates(pkgMan)
-  else: discard
+  of actAutoremove, actHistory:
+    return runNativeCommand(pkgMan, action)
+
+  of actUnknown:
+    return 1

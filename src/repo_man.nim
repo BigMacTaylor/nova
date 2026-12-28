@@ -314,7 +314,7 @@ proc upgradeGitRepos(pkgMan: string) {.async.} =
           ") -> Tracked (" & manifestVer & ")")
 
       # Install Package
-      waitFor installGitPkg(pkgMan, entry)
+      discard waitFor installGitPkg(pkgMan, entry)
 
     else:
       debug pkgName, " [", installedVer, "] is already current."
@@ -389,10 +389,10 @@ proc refreshGitRepos(pkgMan: string) {.async.} =
 #                                    Remove
 # ----------------------------------------------------------------------------------------
 
-proc removeGitRepo(repoInput: string) =
+proc removeGitRepo(repoInput: string): bool =
   if not fileExists(repoFile):
     warnMsg("Repository manifest not found. Nothing to remove.")
-    return
+    return false
 
   let targetRepo = getRepoName(repoInput)
   let repoList = loadOrCreateRepoList(repoFile)
@@ -410,10 +410,33 @@ proc removeGitRepo(repoInput: string) =
     try:
       writeFile(repoFile, updatedList.pretty())
       successMsg("Removed \'", targetRepo, "\' from manifest.")
+      return true
     except IOError:
       errorMsg("Could not save changes to manifest.")
+      return false
   else:
     errorMsg("Repository \'", targetRepo, "\' not found.")
+    return false
+
+proc removeRepos*(pkgMan: string, targets: seq[string]): int =
+  ## Removes Git repositories from the manifest and forwards native targets to the system package manager.
+  var hasErrors = false
+  var nativeTargets: seq[string] = @[]
+
+  for target in targets:
+    if getSourceType(target) in {srcGithubRepo, srcGitlabRepo}:
+      if not removeGitRepo(target):
+        hasErrors = true
+    else:
+      nativeTargets.add(target)
+
+  if nativeTargets.len > 0:
+    let quotedTargets = nativeTargets.mapIt(quoteShell(it)).join(" ")
+    let nativeExit = runNativeCommand(pkgMan, actRemoveRepo, quotedTargets)
+    if nativeExit != 0:
+      return nativeExit
+
+  return if hasErrors: 1 else: 0
 
 # ----------------------------------------------------------------------------------------
 #                                    Add
@@ -457,3 +480,23 @@ proc addGitRepo(pkgMan, repoInput: string): Future[bool] {.async.} =
   except IOError:
     errorMsg("Could not save changes to manifest.")
     return false
+
+proc addRepos*(pkgMan: string, targets: seq[string]): int =
+  ## Adds Git repositories to the manifest and forwards native targets (e.g., PPAs) to the system package manager.
+  var hasErrors = false
+  var nativeTargets: seq[string] = @[]
+
+  for target in targets:
+    if getSourceType(target) in {srcGithubRepo, srcGitlabRepo}:
+      if not waitFor addGitRepo(pkgMan, target):
+        hasErrors = true
+    else:
+      nativeTargets.add(target)
+
+  if nativeTargets.len > 0:
+    let quotedTargets = nativeTargets.mapIt(quoteShell(it)).join(" ")
+    let nativeExit = runNativeCommand(pkgMan, actAddRepo, quotedTargets)
+    if nativeExit != 0:
+      return nativeExit
+
+  return if hasErrors: 1 else: 0

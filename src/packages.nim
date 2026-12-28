@@ -89,7 +89,7 @@ proc extractArchive(archivePath, destDir: string): bool =
 
   return execCmd(cmd) == 0
 
-proc installBinary(pkgName, downloadPath: string) =
+proc installBinary(pkgName, downloadPath: string): bool =
   ## Extracts an archive or installs a raw binary to ~/.local/bin
   infoMsg("Installing standalone binary...")
   let uid = getuid()
@@ -115,11 +115,14 @@ proc installBinary(pkgName, downloadPath: string) =
     if dirExists(extractWorkspace):
       try: removeDir(extractWorkspace) except CatchableError: discard
     createDir(extractWorkspace)
+    defer:
+      if dirExists(extractWorkspace):
+        try: removeDir(extractWorkspace) except CatchableError: discard
 
     try:
       if not extractArchive(downloadPath, extractWorkspace):
         errorMsg("Failed to extract binary archive.")
-        quit(1)
+        return false
 
       # Scan the workspace for files with execution permissions
       for path in walkDirRec(extractWorkspace, yieldFilter = {pcFile}):
@@ -138,7 +141,7 @@ proc installBinary(pkgName, downloadPath: string) =
 
     except CatchableError as e:
       errorMsg("Encountered error during binary extraction: ", e.msg)
-      quit(1)
+      return false
 
   # Install binary to .local/bin
   try:
@@ -158,16 +161,14 @@ proc installBinary(pkgName, downloadPath: string) =
 
       successMsg("Successfully installed binary to ", finalDest)
       infoMsg("Ensure \'", localBinDir, "\' is exported to your system $PATH ")
+      return true
     else:
       errorMsg("Could not find valid binary at ", binaryPath)
-      quit(1)
+      return false
 
   except CatchableError as e:
     errorMsg("Encountered error during binary installation: ", e.msg)
-    quit(1)
-  finally:
-    if dirExists(extractWorkspace):
-      try: removeDir(extractWorkspace) except CatchableError: discard
+    return false
 
 # ----------------------------------------------------------------------------------------
 #                                    AppImage
@@ -231,7 +232,7 @@ proc initDesktopFile(pkgName: string, appPath: string) =
 
   try:
     # AppImages extract strictly to a folder named "squashfs-root" in the current directory
-    let extractCmd = "cd " & cacheWorkspace & " && " & appPath & " --appimage-extract >/dev/null 2>&1"
+    let extractCmd = "cd " & quoteShell(cacheWorkspace) & " && " & quoteShell(appPath) & " --appimage-extract >/dev/null 2>&1"
     let extractCode = execCmd(extractCmd)
     let rootPath = cacheWorkspace / "squashfs-root"
 
@@ -324,7 +325,7 @@ proc initDesktopFile(pkgName: string, appPath: string) =
 #                                    Install Git Package
 # ----------------------------------------------------------------------------------------
 
-proc installGitPkg(pkgMan: string, pkgEntry: JsonNode) {.async.} =
+proc installGitPkg(pkgMan: string, pkgEntry: JsonNode): Future[bool] {.async.} =
   let pkgName = pkgEntry.getOrDefault("pkg_name").getStr("")
   let downloadUrl = pkgEntry.getOrDefault("download_url").getStr("")
   let pkgType =
@@ -334,13 +335,13 @@ proc installGitPkg(pkgMan: string, pkgEntry: JsonNode) {.async.} =
 
   if downloadUrl.len == 0:
     errorMsg("No target download URL configured for package: ", pkgName)
-    quit(1)
+    return false
 
   # Download package from the download Url
   let downloadPath = await downloadPkg(downloadUrl)
   if downloadPath.len == 0 or not fileExists(downloadPath):
     errorMsg("Failed to download package ", pkgName)
-    quit(1)
+    return false
 
   # Defer cache cleanup up front to handle early returns
   defer:
@@ -348,21 +349,20 @@ proc installGitPkg(pkgMan: string, pkgEntry: JsonNode) {.async.} =
     let uid = getuid()
     let userCacheDir = getTempDir() / "nova-cache-" & $uid
     if dirExists(userCacheDir):
-      try:
-        removeDir(userCacheDir)
-      except CatchableError:
-        discard
+      try: removeDir(userCacheDir)
+      except CatchableError: discard
 
   # Install Packages by Type
   case pkgType
   of Deb, Rpm, Pacman, Apk:
     infoMsg("Installing native package...")
-    let exitCode = runNativeCommand(pkgMan, actInstall, downloadPath)
+    let exitCode = runNativeCommand(pkgMan, actInstall, quoteShell(downloadPath))
     if exitCode == 0:
       successMsg("Successfully installed package \'", pkgName, "\'")
+      return true
     else:
       errorMsg("Failed to install package \'", pkgName, "\'")
-      quit(1)
+      return false
 
   of AppImage:
     infoMsg("Installing AppImage binary...")
@@ -391,25 +391,27 @@ proc installGitPkg(pkgMan: string, pkgEntry: JsonNode) {.async.} =
       infoMsg("Ensure \'", localBinDir, "\' is exported to your system $PATH ")
 
       initDesktopFile(pkgName, pkgPath)
-
+      return true
     except CatchableError as e:
       errorMsg("Failed to install AppImage asset: ", e.msg)
-      quit(1)
+      return false
 
   of Flatpak, Snap:
     warnMsg("Global framework containers (Flatpak/Snap) are not yet natively supported.")
+    return false
 
   of Binary:
-    installBinary(pkgName, downloadPath)
+    return installBinary(pkgName, downloadPath)
 
   of Source:
     warnMsg("Build pipelines are not yet natively supported.")
+    return false
 
 # ----------------------------------------------------------------------------------------
 #                                    Install Package
 # ----------------------------------------------------------------------------------------
 
-proc installPkg(pkgMan: string, targets: seq[string]) =
+proc installPkgs(pkgMan: string, targets: seq[string]): int =
   ## Installs packages in manifest, local files, or URLs, sends remaining to native package manager.
   debug "installPkg: Processing targets " & $targets
 
@@ -434,7 +436,8 @@ proc installPkg(pkgMan: string, targets: seq[string]) =
 
       for entry in updatedList:
         if entry.hasKey("repo") and entry["repo"].getStr().toLowerAscii() == repoName:
-          waitFor installGitPkg(pkgMan, entry)
+          if not waitFor installGitPkg(pkgMan, entry):
+            finalExitCode = 1
           break
 
     # Local Package File (.deb, .rpm, .pkg.tar.zst, .apk, etc.)
@@ -478,7 +481,8 @@ proc installPkg(pkgMan: string, targets: seq[string]) =
         let isStale = (manifestVer.len > 0) and (compareVersionStrings(manifestVer, installedVer) == 1)
 
         if isMissing or isStale:
-          waitFor installGitPkg(pkgMan, entry)
+          if not waitFor installGitPkg(pkgMan, entry):
+            finalExitCode = 1
         else:
           styledWrite(stdout, fgGreen, styleBright, pkgName, resetStyle)
           styledWrite(stdout, " is already the newest version ")
@@ -505,17 +509,17 @@ proc installPkg(pkgMan: string, targets: seq[string]) =
     if exitCode != 0:
       finalExitCode = exitCode
 
-  quit(finalExitCode)
-
+  return finalExitCode
 
 # ----------------------------------------------------------------------------------------
 #                                    Upgrade Package
 # ----------------------------------------------------------------------------------------
 
-proc upgradePkg(pkgMan: string, targets: seq[string]) =
+proc upgradePkgs(pkgMan: string, targets: seq[string]): int =
   ## Upgrades packages in manifest or from URL, sends remaining to native package manager.
   debug "upgradePkg: Processing targets ", $targets
 
+  var finalExitCode = 0
   var nativeTargets: seq[string] = @[]
   let repoList = if fileExists(repoFile): loadOrCreateRepoList(repoFile) else: newJArray()
 
@@ -550,6 +554,7 @@ proc upgradePkg(pkgMan: string, targets: seq[string]) =
     
     if repoData.version.len == 0:
       warnMsg("Could not fetch remote update info for: ", repoPath)
+      finalExitCode = 1
       continue
 
     # Check if it's missing or out of date
@@ -567,11 +572,14 @@ proc upgradePkg(pkgMan: string, targets: seq[string]) =
         writeFile(repoFile, repoList.pretty())
       except IOError:
         errorMsg("Failed to write changes to manifest.")
-        quit(1)
+        finalExitCode = 1
+        continue
 
       # Install Package
-      waitFor installGitPkg(pkgMan, entry)
-      successMsg("Successfully upgraded Git package \'", pkgName, "\'!")
+      if waitFor installGitPkg(pkgMan, entry):
+        successMsg("Successfully upgraded Git package '", pkgName, "'!")
+      else:
+        finalExitCode = 1
     else:
       successMsg("Package \'", pkgName, "\' is already up to date at version ", installedVer)
 
@@ -580,18 +588,20 @@ proc upgradePkg(pkgMan: string, targets: seq[string]) =
     let nativeTargetStr = nativeTargets.join(" ")
     infoMsg("Passing unmanifested packages to system package manager: ", nativeTargetStr)
     let exitCode = runNativeCommand(pkgMan, actUpgrade, nativeTargetStr)
-    quit(exitCode)
-  else:
-    quit(0)
+    if exitCode != 0:
+      finalExitCode = exitCode
+
+  return finalExitCode
 
 # ----------------------------------------------------------------------------------------
 #                                    Remove Package
 # ----------------------------------------------------------------------------------------
 
-proc removePkg(pkgMan: string, targets: seq[string]) =
+proc removePkgs(pkgMan: string, targets: seq[string]): int =
   ## Removes standalone binaries/AppImages and batches remaining system packages.
-  debug "removePkg: Processing targets ", $targets
-  
+  debug "removePkgs: Processing targets ", $targets
+
+  var finalExitCode = 0
   var nativeTargets: seq[string] = @[]
   let repoList = if fileExists(repoFile): loadOrCreateRepoList(repoFile) else: newJArray()
 
@@ -634,7 +644,8 @@ proc removePkg(pkgMan: string, targets: seq[string]) =
           debug "Successfully removed AppImage binary: ", pkgPath
         except OSError:
           errorMsg("Failed to delete AppImage binary: ", pkgPath)
-          quit(1)
+          finalExitCode = 1
+          continue
       else:
         warnMsg("AppImage binary did not exist at: ", pkgPath)
 
@@ -652,20 +663,23 @@ proc removePkg(pkgMan: string, targets: seq[string]) =
           successMsg("Successfully uninstalled binary \'", pkgName, "\'")
         except OSError:
           errorMsg("Failed to delete binary at: ", pkgPath)
-          quit(1)
+          finalExitCode = 1
       else:
         warnMsg("Binary target did not exist at: ", pkgPath)
 
     of Flatpak, Snap:
       warnMsg("Global framework containers (Flatpak/Snap) are not yet natively supported for targeted uninstallation routines.")
+      finalExitCode = 1
     of Source:
       warnMsg("Source compilation build uninstallation trees are not yet natively supported.")
+      finalExitCode = 1
 
   # Batch remaining targets into one native package manager execution
   if nativeTargets.len > 0:
     let nativeTargetStr = nativeTargets.join(" ")
     infoMsg("Passing unmanifested packages to system package manager: ", nativeTargetStr)
     let exitCode = runNativeCommand(pkgMan, actRemove, nativeTargetStr)
-    quit(exitCode)
-  else:
-    quit(0)
+    if exitCode != 0:
+      finalExitCode = exitCode
+
+  return finalExitCode

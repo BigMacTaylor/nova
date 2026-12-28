@@ -67,7 +67,7 @@ var preferMuslFlag = false
 var prereleaseFlag = false
 var disableSslFlag = false
 
-proc installGitPkg(pkgMan: string, pkgEntry: JsonNode) {.async.}
+proc installGitPkg(pkgMan: string, pkgEntry: JsonNode): Future[bool] {.async.}
 include /[ui, help, commands, parsers, repo_man, packages]
 include /[list, pkg_man, status, versions, actions]
 
@@ -154,14 +154,7 @@ proc main() =
     errorMsg("Could not detect system package manager.")
     quit(1)
 
-  # Run actions before native commands
-  runPreExecutionHooks(pkgMan, action, targetStr, targets)
-
-  # Execute standard native commands
-  let exitCode = runNativeCommand(pkgMan, action, targetStr)
-
-  # Run actions after native commands
-  runPostExecutionHooks(pkgMan, action, targetStr)
+  let exitCode = executeAction(pkgMan, action, targets)
 
   # Clean up file system caches
   if targetStr.contains(getTempDir()):
