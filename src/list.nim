@@ -36,7 +36,7 @@ proc listGitUpdates(pkgMan: string) =
       debug "Package \'" & pkgName & "\' not found on host system. Skipping..."
       continue
 
-    if installedVer == "none":
+    if installedVer == "unknown":
       debug "Package \'", pkgName, "\' is unversioned. Automatic upgrade skipped."
       continue
 
@@ -138,7 +138,7 @@ proc listGitPkgs(pkgMan: string) =
 
       # Check if it's installed or not
       if installedVer == "":
-        debug "Package '" & pkgName & "' is not present on the host system."
+        debug "Package \'" & pkgName & "\' is not present on the host system."
         continue
 
       # Output formatted text

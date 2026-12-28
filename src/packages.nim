@@ -470,7 +470,7 @@ proc installPkgs(pkgMan: string, targets: seq[string]): int =
         # Get currently installed version
         let installedVer = getInstalledVersion(pkgMan, pkgName, pkgType)
 
-        if installedVer == "none":
+        if installedVer == "unknown":
           styledWrite(stdout, fgGreen, styleBright, pkgName, resetStyle)
           styledWriteLine(stdout, " is already present on the system but unversioned. Skipping...")
           infoMsg("To force upgrade, use 'nova install " & entry.getOrDefault("repo").getStr("") & "\'")
@@ -545,7 +545,7 @@ proc upgradePkgs(pkgMan: string, targets: seq[string]): int =
     # Get currently installed version
     let installedVer = getInstalledVersion(pkgMan, pkgName, pkgType)
 
-    if installedVer == "none":
+    if installedVer == "unknown":
       warnMsg("Package \'", pkgName, "\' is unversioned. Automatic upgrade skipped.")
       infoMsg("To force upgrade, use 'nova install ", entry.getOrDefault("repo").getStr(""), "\'")
       continue

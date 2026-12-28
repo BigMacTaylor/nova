@@ -465,9 +465,9 @@ proc getInstalledVersion(pkgMan, pkgName: string, pkgType: PkgType): string =
     else:
       parsedVer = normalizeVersion(getBinaryVersion(pkgName))
       
-    # If the file exists but failed to get version, return "none"
+    # If the file exists but failed to get version, return "unknown"
     if parsedVer.len == 0:
-      return "none"
+      return "unknown"
     else:
       return parsedVer
 

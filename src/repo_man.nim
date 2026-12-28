@@ -342,7 +342,7 @@ proc upgradeGitRepos(pkgMan: string) {.async.} =
       debug "Package \'", pkgName, "\' not found on host system. Skipping..."
       continue
 
-    if installedVer == "none":
+    if installedVer == "unknown":
       warnMsg("Package \'", pkgName, "\' is unversioned. Skipping...")
       continue
 

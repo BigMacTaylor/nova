@@ -8,12 +8,14 @@
 proc printPkgStatus(pkgName, pkgVer, pkgSize: string) =
   styledWriteLine(stdout, fgWhite, styleBright, "Package:   ", resetStyle, pkgName)
   stdout.write "  Status:  "
-  if (pkgVer.len == 0) or (pkgVer.toLower == "none"):
+  if pkgVer.len == 0:
     styledWriteLine(stdout, fgRed, styleBright, "Not Installed")
+    echo "  Version: none"
+    echo "  Size:    none"
   else:
     styledWriteLine(stdout, fgGreen, styleBright, "Installed")
-  echo "  Version: " & pkgVer
-  echo "  Size:    " & pkgSize
+    echo "  Version: " & pkgVer
+    echo "  Size:    " & pkgSize
   echo ""
 
 proc formatBytes(bytesStr: string): string =
@@ -31,7 +33,7 @@ proc formatBytes(bytesStr: string): string =
     return bytesStr.strip()
 
 proc printNativeStatus(pkgMan: string, target: string, output: string) =
-  var version = "none"
+  var version = ""
   var size = "unknown"
   let cleanOut = output.strip()
 
@@ -74,8 +76,8 @@ proc printNativeStatus(pkgMan: string, target: string, output: string) =
     of "brew":
       if "built from source" in cleanOut.toLowerAscii() or
         "installed at" in cleanOut.toLowerAscii():
-        version = "Detected"
-        size = "Managed dynamically"
+        version = "unknown"
+        size = "unknown"
 
   printPkgStatus(target, version, size)
 
@@ -112,4 +114,4 @@ proc showPkgStatus(pkgMan: string, targetStr: string) =
   if exitCode == 0:
     printNativeStatus(pkgMan, targetStr, output)
   else:
-    printPkgStatus(targetStr, "none", "unknown")
+    printPkgStatus(targetStr, "", "")
