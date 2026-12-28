@@ -60,7 +60,12 @@ proc getBestAsset*(releasesJson: JsonNode, repoPath, pkgMan, cpuArch: string,
 
   # Search through releases (optionally prereleases)
   for release in releases:
-    let tagName = release["tag_name"].getStr().toLowerAscii()
+    let rawTagName = release.getOrDefault("tag_name").getStr("")
+    if rawTagName.len == 0:
+      debug "Skipping release entry with missing tag_name"
+      continue
+
+    let tagName = rawTagName.toLowerAscii()
     debug "Found release: ", tagName, " for repo: ", repoPath
     let isPrerelease = release.getOrDefault("prerelease").getBool(false)
     let assets = release.getOrDefault("assets")
@@ -92,7 +97,12 @@ proc getBestAsset*(releasesJson: JsonNode, repoPath, pkgMan, cpuArch: string,
 
     # Search through assets
     for asset in assets:
-      let assetName = asset["name"].getStr().toLowerAscii()
+      let rawAssetName = asset.getOrDefault("name").getStr("")
+      let downloadUrl = asset.getOrDefault("browser_download_url").getStr("")
+      if rawAssetName.len == 0 or downloadUrl.len == 0:
+        continue
+
+      let assetName = rawAssetName.toLowerAscii()
       debug "Found asset: ", assetName
 
       # Block non-Linux formats and tags
@@ -194,6 +204,7 @@ proc getBestAsset*(releasesJson: JsonNode, repoPath, pkgMan, cpuArch: string,
 
 proc getReleasesJson(repoPath: string, includePrereleases: bool): Future[JsonNode] {.async.} =
   ## Handles API network routing.
+  result = newJNull()
   let ctx = if disableSslFlag: newContext(verifyMode = CVerifyNone) else: newContext()
   let client = newAsyncHttpClient(sslContext = ctx)
   client.headers = newHttpHeaders({"User-Agent": "Nova-Package-Manager"})
@@ -215,8 +226,8 @@ proc getReleasesJson(repoPath: string, includePrereleases: bool): Future[JsonNod
       try:
         let response = await client.getContent(fallbackUrl)
         result = parseJson(response)
-      except HttpRequestError as e:
-        errorMsg("Failed to fetch data: ", e.msg)
+      except HttpRequestError as fallbackError:
+        debug "Failed to fetch data: ", fallbackError.msg
     else:
       raise e
   finally:
@@ -235,6 +246,7 @@ proc getRepoData(pkgMan, repoPath: string, prerelease, preferMusl: bool): Future
     pkgType: Binary, version: "", downloadUrl: "")
 
   var releasesJson: JsonNode
+
   try:
     releasesJson = await getReleasesJson(repoPath, prerelease)
   except JsonParsingError:
@@ -242,6 +254,11 @@ proc getRepoData(pkgMan, repoPath: string, prerelease, preferMusl: bool): Future
     return result
   except CatchableError as e:
     errorMsg("Network error trying to get latest release for \'", repoPath, "\': ", e.msg)
+    return result
+
+  # Guard against failed API fetches returning nil or JNull
+  if releasesJson.isNil or releasesJson.kind == JNull:
+    errorMsg("Could not find repository or releases for \'", repoPath, "\'")
     return result
 
   # Get best matching asset from releases
