@@ -5,6 +5,9 @@
 #
 # ========================================================================================
 
+type RateLimitError = object of CatchableError
+type AuthError = object of CatchableError
+
 proc matchesArch*(assetName: string, cpuArch: string): bool =
   ## Returns true if the asset name explicitly matches the requested architecture.
   let isAmd64 = cpuArch == "amd64"
@@ -41,6 +44,10 @@ proc getBestAsset*(releasesJson: JsonNode, repoPath, pkgMan, cpuArch: string,
   result = (name: "", prerelease: false, preferMusl: false, pkgName: "",
     pkgType: Binary, version: "", downloadUrl: "")
 
+  # Guard against nil or unexpected JSON root types
+  if releasesJson.isNil or releasesJson.kind notin {JArray, JObject}:
+    return result
+
   var bestRelease: JsonNode = nil
   var bestAsset: JsonNode = nil
   var bestScore = -1
@@ -60,6 +67,9 @@ proc getBestAsset*(releasesJson: JsonNode, repoPath, pkgMan, cpuArch: string,
 
   # Search through releases (optionally prereleases)
   for release in releases:
+    if release.isNil or release.kind != JObject:
+      continue
+
     let rawTagName = release.getOrDefault("tag_name").getStr("")
     if rawTagName.len == 0:
       debug "Skipping release entry with missing tag_name"
@@ -97,6 +107,9 @@ proc getBestAsset*(releasesJson: JsonNode, repoPath, pkgMan, cpuArch: string,
 
     # Search through assets
     for asset in assets:
+      if asset.isNil or asset.kind != JObject:
+        continue
+
       let rawAssetName = asset.getOrDefault("name").getStr("")
       let downloadUrl = asset.getOrDefault("browser_download_url").getStr("")
       if rawAssetName.len == 0 or downloadUrl.len == 0:
@@ -202,12 +215,18 @@ proc getBestAsset*(releasesJson: JsonNode, repoPath, pkgMan, cpuArch: string,
     )
   return result
 
+proc getGithubHeaders(): HttpHeaders =
+  result = newHttpHeaders({"User-Agent": "Nova-Package-Manager"})
+  let token = getEnv("GITHUB_TOKEN").strip()
+  if token.len > 0:
+    result["Authorization"] = "Bearer " & token
+
 proc getReleasesJson(repoPath: string, includePrereleases: bool): Future[JsonNode] {.async.} =
   ## Handles API network routing.
   result = newJNull()
   let ctx = if disableSslFlag: newContext(verifyMode = CVerifyNone) else: newContext()
   let client = newAsyncHttpClient(sslContext = ctx)
-  client.headers = newHttpHeaders({"User-Agent": "Nova-Package-Manager"})
+  client.headers = getGithubHeaders()
   client.timeout = 30000
 
   let url =
@@ -220,14 +239,25 @@ proc getReleasesJson(repoPath: string, includePrereleases: bool): Future[JsonNod
     let response = await client.getContent(url)
     result = parseJson(response)
   except HttpRequestError as e:
-    if not includePrereleases and "404" in e.msg:
-      debug "No latest release found, searching for releases..."
-      let fallbackUrl = "https://api.github.com/repos/" & repoPath & "/releases"
-      try:
-        let response = await client.getContent(fallbackUrl)
-        result = parseJson(response)
-      except HttpRequestError as fallbackError:
-        debug "Failed to fetch data: ", fallbackError.msg
+    if "401" in e.msg:
+      raise newException(AuthError, e.msg)
+    elif "403" in e.msg:
+      raise newException(RateLimitError, e.msg)
+    elif "404" in e.msg:
+      if includePrereleases:
+        debug "Repository or releases not found (404): ", repoPath
+      else:
+        debug "No latest release found, searching for releases..."
+        let fallbackUrl = "https://api.github.com/repos/" & repoPath & "/releases"
+        try:
+          let response = await client.getContent(fallbackUrl)
+          result = parseJson(response)
+        except HttpRequestError as fallbackError:
+          debug "Failed to fetch data: ", fallbackError.msg
+          if "401" in fallbackError.msg:
+            raise newException(AuthError, fallbackError.msg)
+          if "403" in fallbackError.msg:
+            raise newException(RateLimitError, fallbackError.msg)
     else:
       raise e
   finally:
@@ -249,8 +279,17 @@ proc getRepoData(pkgMan, repoPath: string, prerelease, preferMusl: bool): Future
 
   try:
     releasesJson = await getReleasesJson(repoPath, prerelease)
+  except AuthError:
+    errorMsg("GitHub API authentication failed (401 Unauthorized).")
+    infoMsg("Tip: Your GITHUB_TOKEN may be expired or invalid. Update or unset GITHUB_TOKEN and try again.")
+    return result
+  except RateLimitError:
+    errorMsg("GitHub API rate limit exceeded (403 Forbidden).")
+    if getEnv("GITHUB_TOKEN").strip().len == 0:
+      infoMsg("Tip: Export GITHUB_TOKEN in your shell to increase API limit.")
+    return result
   except JsonParsingError:
-    errorMsg("Failed to parse response. You might be rate-limited by GitHub API.")
+    errorMsg("Failed to parse GitHub API response for \'", repoPath, "\'.")
     return result
   except CatchableError as e:
     errorMsg("Network error trying to get latest release for \'", repoPath, "\': ", e.msg)
@@ -443,7 +482,7 @@ proc removeRepos*(pkgMan: string, targets: seq[string]): int =
 # ----------------------------------------------------------------------------------------
 
 proc addGitRepo(pkgMan, repoInput: string): Future[bool] {.async.} =
-  debug "addGitRepo", repoInput
+  debug "addGitRepo, ", repoInput
   let repoPath = getRepoName(repoInput)
   if repoPath.len == 0 or not repoPath.contains("/"):
     errorMsg("Invalid repository format. Use 'owner/repo' or a full GitHub URL.")
