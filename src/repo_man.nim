@@ -118,15 +118,17 @@ proc getBestAsset*(releasesJson: JsonNode, repoPath, pkgMan, cpuArch: string,
       let assetName = rawAssetName.toLowerAscii()
       debug "Found asset: ", assetName
 
-      # Block non-Linux formats and tags
+      # Block non-Linux formats, checksums, and metadata files
       const blockedTags = [
         ".exe", ".msi", ".dmg", "windows", "win32", "win64",
         "macos", "darwin", "apple", "osx", "freebsd", "openbsd", "netbsd", "bsd",
-        "android", "haiku", "dragonfly", "solaris", "sunos", "illumos", "omnios"
+        "android", "haiku", "dragonfly", "solaris", "sunos", "illumos", "omnios",
+        "sha256", "sha512", "sha2-", "sha1", "md5", "checksum", "shasums",
+        ".sig", ".asc", ".minisig", ".pem", ".sbom", ".json", ".txt", ".md"
       ]
 
       # Only check the end for pkg so it doesnt block pacman packages(.pkg.tar.zst)
-      var skipAsset = assetName.endsWith(".pkg")
+      var skipAsset = assetName.endsWith(".pkg") or assetName.startsWith("_") or assetName.startsWith(".")
 
       for tag in blockedTags:
         if tag in assetName:
@@ -167,9 +169,13 @@ proc getBestAsset*(releasesJson: JsonNode, repoPath, pkgMan, cpuArch: string,
         assetName.endsWith(".zip") or not assetName.contains("."):
 
         detectedType = Binary
-        if archMatch: formatScore = 10 # Low priority
-        elif universalMatch: formatScore = 8 # Slightly lower score so exact matches win
-        else: continue
+        let hasLinux = "linux" in assetName
+        if archMatch:
+          formatScore = if hasLinux: 12 else: 10 # Low priority
+        elif universalMatch:
+          formatScore = if hasLinux: 9 else: 8 # Slightly lower score so exact matches win
+        else:
+          continue
 
       # Skip documentation, shasums, or source code
       else:

@@ -595,7 +595,11 @@ proc findVersionStart(asset: string): int =
       
       var dotCount = 0
       while iMove < asset.len and asset[iMove] in (Digits + {'.'}):
-        if asset[iMove] == '.': inc(dotCount)
+        if asset[iMove] == '.':
+          if iMove + 1 < asset.len and asset[iMove + 1] in Digits:
+            inc(dotCount)
+          else:
+            break
         inc(iMove)
       
       if dotCount >= 1:
@@ -607,8 +611,11 @@ proc cleanKeywords(name: string): string =
   ## Drops explicit internal platform and OS distribution noise
   result = name.toLowerAscii()
   const keywords = [
-    "-linux", "_linux", "-x86", "_x86", "-arm", "_arm", "-riscv", "-anylinux", 
-    "_fedora", "-fedora", "_ubu24", "-ubu24", "_ubuntu", "-ubuntu"
+    "-linux", "_linux", "-musllinux", "_musllinux",
+    "-arch", "_arch", "-x86", "_x86", "-x64", "_x64",
+    "-amd64", "_amd64", "-arm", "_arm", "-aarch64", "_aarch64",
+    "-riscv", "-anylinux", "_fedora", "-fedora",
+    "_ubu24", "-ubu24", "_ubuntu", "-ubuntu"
   ]
   for keyword in keywords:
     let idx = result.find(keyword)
