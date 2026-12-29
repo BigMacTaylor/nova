@@ -115,15 +115,23 @@ let assetTestCases = @[
   (asset: "nvim-linux-x86_64.tar.gz", name: "neovim", ver: ""),
   (asset: "nvim.appimage", name: "neovim", ver: ""),
   (asset: "OBS-Studio-32.2.2-Ubuntu-26.04-x86_64.deb", name: "obs-studio", ver: "32.2.2"),
+  (asset: "Palobar-Arch-x86_64.AppImage", name: "palobar", ver: ""),
   (asset: "ripgrep-14.1.0-i386.deb", name: "ripgrep", ver: "14.1.0"),
   (asset: "ripgrep-14.1.0-x86_64-unknown-linux-musl.tar.gz", name: "ripgrep", ver: "14.1.0"),
   (asset: "ripgrep_14.1.0-1_amd64.deb", name: "ripgrep", ver: "14.1.0"),
+  (asset: "starship-x86_64-unknown-linux-gnu.tar.gz", name: "starship", ver: ""),
+  (asset: "starship-x86_64-unknown-linux-musl.tar.gz", name: "starship", ver: ""),
   (asset: "tldr-linux-arm64", name: "tldr", ver: ""),
   (asset: "v1.2.3-beta", name: "unknown", ver: "1.2.3"),
   (asset: "VSCodium-1.135.06055-anylinux-x86_64.AppImage", name: "vscodium", ver: "1.135.6055"),
   (asset: "VSCodium-linux-x86_64-1.87.2.AppImage", name: "vscodium", ver: "1.87.2"),
   (asset: "vscodium_1.87.2_amd64.deb", name: "vscodium", ver: "1.87.2"),
   (asset: "yazi-x86_64-unknown-linux-gnu.deb", name: "yazi", ver: ""),
+  (asset: "yt-dlp_linux", name: "yt-dlp", ver: ""),
+  (asset: "yt-dlp_linux.zip", name: "yt-dlp", ver: ""),
+  (asset: "yt-dlp_linux_aarch64", name: "yt-dlp", ver: ""),
+  (asset: "yt-dlp_musllinux", name: "yt-dlp", ver: ""),
+  (asset: "yt-dlp_musllinux_aarch64.zip", name: "yt-dlp", ver: ""),
   (asset: "zoxide-0.10.0-src.zip", name: "zoxide", ver: "0.10.0"),
   (asset: "zoxide-0.10.0-x86_64-unknown-linux-musl.tar.gz", name: "zoxide", ver: "0.10.0"),
   (asset: "zoxide-0.9.4-aarch64-unknown-linux-musl.tar.gz", name: "zoxide", ver: "0.9.4"),
@@ -232,6 +240,7 @@ suite "Action Parsing and Manifest Lookup Tests":
     check findInManifest(manifest, "bat") == 0
     check findInManifest(manifest, "BAT") == 0
     check findInManifest(manifest, "sharkdp/bat") == 0
+    check findInManifest(manifest, "nova") == 1
     check findInManifest(manifest, "https://github.com/BigMacTaylor/nova") == 1
     check findInManifest(manifest, "https://github.com") == -1
     check findInManifest(manifest, "nonexistent") == -1

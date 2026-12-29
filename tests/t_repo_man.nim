@@ -72,6 +72,25 @@ let yaziJson = parseJson("""[
   }
 ]""")
 
+let ytDlpJson = parseJson("""{
+  "tag_name": "2026.12.12",
+  "prerelease": false,
+  "assets": [
+    {"name": "SHA2-256SUMS", "browser_download_url": "https://github.com/SHA2-256SUMS"},
+    {"name": "SHA2-512SUMS.sig", "browser_download_url": "https://github.com/SHA2-512SUMS.sig"},
+    {"name": "_update_spec", "browser_download_url": "https://github.com/_update_spec"},
+    {"name": "yt-dlp", "browser_download_url": "https://github.com/yt-dlp"},
+    {"name": "yt-dlp.exe", "browser_download_url": "https://github.com/yt-dlp.exe"},
+    {"name": "yt-dlp.tar.gz", "browser_download_url": "https://github.com/yt-dlp.tar.gz"},
+    {"name": "yt-dlp_linux", "browser_download_url": "https://github.com/yt-dlp_linux"},
+    {"name": "yt-dlp_linux.zip", "browser_download_url": "https://github.com/yt-dlp_linux.zip"},
+    {"name": "yt-dlp_linux_aarch64", "browser_download_url": "https://github.com/yt-dlp_linux_aarch64"},
+    {"name": "yt-dlp_musllinux", "browser_download_url": "https://github.com/yt-dlp_musllinux"},
+    {"name": "yt-dlp_musllinux.zip", "browser_download_url": "https://github.com/yt-dlp_musllinux.zip"},
+    {"name": "yt-dlp_musllinux_aarch64", "browser_download_url": "https://github.com/yt-dlp_musllinux_aarch64"}
+  ]
+}""")
+
 echo "\n  Nova - Test Suite for repo_man"
 
 suite "Architecture Parsing Tests":
@@ -97,7 +116,7 @@ suite "Architecture Parsing Tests":
     check(isUniversal("fastfetch-linux-amd64.deb") == false)
     check(isUniversal("fastfetch-linux-armv7l.tar.gz") == false)
 
-suite "Repo Parsing Tests":
+suite "Asset Selection and Scoring Tests":
   test "Get Native Package Format":
     # Run a test targeting apt on x86_64 architecture
     var asset = getBestAsset(fastfetchJson, "fastfetch-cli/fastfetch", "apt", "amd64", false, false)
@@ -160,6 +179,16 @@ suite "Repo Parsing Tests":
     check(asset.version == "2.70.0")
     check(asset.downloadUrl == "https://github.com/fastfetch-cli/fastfetch/releases/download/2.70.0/fastfetch-linux-amd64.tar.gz")
 
+    # Run a test targeting apt on x86_64 architecture
+    asset = getBestAsset(ytDlpJson, "yt-dlp/yt-dlp", "apt", "amd64", false, false)
+    check(asset.name == "yt-dlp/yt-dlp")
+    check(asset.prerelease == false)
+    check(asset.preferMusl == false)
+    check(asset.pkgName == "yt-dlp")
+    check(asset.pkgType == Binary)
+    check(asset.version == "2026.12.12")
+    check(asset.downloadUrl == "https://github.com/yt-dlp_linux")
+
     # Distro without a native package format (e.g., xbps/emerge) picks AppImage over .tar.gz
     asset = getBestAsset(testJson, "owner/repo", "xbps", "amd64", false, false)
     check(asset.pkgName == "app")
@@ -188,6 +217,14 @@ suite "Repo Parsing Tests":
     asset = getBestAsset(yaziJson, "sxyazi/yazi", "apt", "arm64", true, false)
     check(asset.pkgType == Deb)
     check(asset.downloadUrl == "https://github.com/sxyazi/yazi/releases/download/nightly/yazi-aarch64-unknown-linux-gnu.deb")
+
+    asset = getBestAsset(ytDlpJson, "yt-dlp/yt-dlp", "dnf", "amd64", false, false)
+    check(asset.pkgType == Binary)
+    check(asset.downloadUrl == "https://github.com/yt-dlp_linux")
+
+    asset = getBestAsset(ytDlpJson, "yt-dlp/yt-dlp", "pacman", "arm64", false, false)
+    check(asset.pkgType == Binary)
+    check(asset.downloadUrl == "https://github.com/yt-dlp_linux_aarch64")
 
   test "Pre-Release Filtering":
     # Enable parsing prereleases
@@ -230,6 +267,14 @@ suite "Repo Parsing Tests":
     asset = getBestAsset(yaziJson, "sxyazi/yazi", "apt", "amd64", false, false)
     check(asset.downloadUrl == "https://github.com/sxyazi/yazi/releases/download/v26.9.1/yazi-x86_64-unknown-linux-gnu.deb")
     check(asset.preferMusl == false)
+
+    asset = getBestAsset(ytDlpJson, "yt-dlp/yt-dlp", "dnf", "amd64", false, true)
+    check(asset.downloadUrl == "https://github.com/yt-dlp_musllinux")
+    check(asset.preferMusl == true)
+
+    asset = getBestAsset(ytDlpJson, "yt-dlp/yt-dlp", "apk", "arm64", false, true)
+    check(asset.downloadUrl == "https://github.com/yt-dlp_musllinux_aarch64")
+    check(asset.preferMusl == true)
 
     # Fallback if musl not found
     asset = getBestAsset(fastfetchJson, "fastfetch-cli/fastfetch", "dnf", "amd64", false, true)
