@@ -17,10 +17,12 @@ proc printPkgVersions(pkgName: string, versions: seq[(PkgType, string)]) =
   for i, pair in versions:
     let (pkgType, versionStr) = pair
     if i == versions.high:
-      styledWriteLine(stdout, "  └── ", fgYellow, ("[" & $pkgType & "]").alignLeft(15), fgBlue, styleBright, versionStr, resetStyle)
+      styledWriteLine(stdout, "  └── ", fgYellow, ("[" & $pkgType &
+          "]").alignLeft(15), fgBlue, styleBright, versionStr, resetStyle)
 
     else:
-      styledWriteLine(stdout, "  ├── ", fgYellow, ("[" & $pkgType & "]").alignLeft(15), fgBlue, styleBright, versionStr, resetStyle)
+      styledWriteLine(stdout, "  ├── ", fgYellow, ("[" & $pkgType &
+          "]").alignLeft(15), fgBlue, styleBright, versionStr, resetStyle)
   echo ""
 
 proc getFlatpakVersion(pkgName: string): string =
@@ -77,7 +79,7 @@ proc listPkgVersions(pkgMan: string, targetStr: string) =
       # Get currently installed version
       installedVer = getInstalledVersion(pkgMan, pkgName, pkgType)
       if installedVer.len > 0:
-        versions.add((pkgType, installedVer)) 
+        versions.add((pkgType, installedVer))
 
   # Check for Flatpak Installation
   let flatpakVer = getFlatpakVersion(pkgName)

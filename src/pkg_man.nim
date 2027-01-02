@@ -40,8 +40,8 @@ proc detectSystemPackageManager(): string =
 
 proc getPackageManager(): string =
   case getDistroId().toLowerAscii()
-  of "ubuntu", "debian", "pop", "mint", "elementary", "kali", "raspbian", "neon",
-      "zorin", "pureos", "parrot", "deepin", "mx", "antix", "devuan":
+  of "ubuntu", "debian", "pop", "mint", "elementary", "kali", "raspbian",
+      "neon", "zorin", "pureos", "parrot", "deepin", "mx", "antix", "devuan":
     if hasCommand("nala"):
       return "nala"
     else:

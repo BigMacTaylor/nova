@@ -41,13 +41,15 @@ proc printTableHeaders(title, col1, col2, col3: string) =
 
 proc formatHelpString(text: string): string =
   const commands = [
-    "add-repo", "remove-repo", "repo-remove", "list-installed", "list-updates", "list-upgrades",
-    "list-repos", "autoremove", "reinstall", "search", "install", "remove", "refresh", "upgrade",
+    "add-repo", "remove-repo", "repo-remove", "list-installed", "list-updates",
+    "list-upgrades",
+    "list-repos", "autoremove", "reinstall", "search", "install", "remove",
+    "refresh", "upgrade",
     "history", "update", "status", "info", "show", "stat", "list", "add", "rm"
   ]
-  
+
   var resultLines: seq[string] = @[]
-  
+
   for line in text.splitLines():
     let trimmed = line.strip()
 
@@ -76,7 +78,8 @@ proc formatHelpString(text: string): string =
       if parts.len == 2:
         let flagsOnly = parts[0]
         let description = parts[1]
-        resultLines.add(leadingSpaces & ANSI_BOLD & ANSI_CYAN & flagsOnly & ANSI_RESET & "  " & description)
+        resultLines.add(leadingSpaces & ANSI_BOLD & ANSI_CYAN & flagsOnly &
+            ANSI_RESET & "  " & description)
       else:
         resultLines.add(leadingSpaces & ANSI_BOLD & ANSI_CYAN & trimmed & ANSI_RESET)
       continue
@@ -86,36 +89,38 @@ proc formatHelpString(text: string): string =
 
     # If it's an example, temporarily strip "nova " to extract the underlying command
     let lookupString = if isExample: trimmed[5..^1] else: trimmed
-    
+
     var matchedCommand = ""
     for cmd in commands:
       # Matches exact standalone words or groupings like "remove, rm"
-      if lookupString == cmd or 
-         lookupString.startsWith(cmd & " ") or 
+      if lookupString == cmd or
+         lookupString.startsWith(cmd & " ") or
          lookupString.startsWith(cmd & ",") or
          lookupString.contains(", " & cmd):
         matchedCommand = cmd
         break
-        
+
     if matchedCommand != "":
       if isExample:
         # Reconstruct example line: [spaces] + [cyan]nova command[/cyan] + [white]args[/white]
         let baseIdx = line.find("nova ")
         let leadingSpaces = if baseIdx != -1: line[0 ..< baseIdx] else: ""
         let remainingArgs = lookupString[matchedCommand.len .. ^1]
-        
-        resultLines.add(leadingSpaces & ANSI_BOLD & ANSI_CYAN & "nova " & matchedCommand & ANSI_RESET & remainingArgs)
+
+        resultLines.add(leadingSpaces & ANSI_BOLD & ANSI_CYAN & "nova " &
+            matchedCommand & ANSI_RESET & remainingArgs)
       else:
         # Reconstruct standard command row layout
         let parts = trimmed.split("  ", maxsplit = 1)
         let cmdIdx = line.find(parts[0])
         let leadingSpaces = if cmdIdx != -1: line[0 ..< cmdIdx] else: ""
-        
+
         if parts.len == 2:
-          resultLines.add(leadingSpaces & ANSI_BOLD & ANSI_CYAN & parts[0] & ANSI_RESET & "  " & parts[1])
+          resultLines.add(leadingSpaces & ANSI_BOLD & ANSI_CYAN & parts[0] &
+              ANSI_RESET & "  " & parts[1])
         else:
           resultLines.add(leadingSpaces & ANSI_BOLD & ANSI_CYAN & trimmed & ANSI_RESET)
-          
+
     elif isExample:
       # Fallback for "nova" commands that don't match actions list
       let baseIdx = line.find("nova ")
@@ -123,5 +128,5 @@ proc formatHelpString(text: string): string =
       resultLines.add(leadingSpaces & ANSI_BOLD & ANSI_CYAN & trimmed & ANSI_RESET)
     else:
       resultLines.add(line)
-      
+
   return resultLines.join("\n")

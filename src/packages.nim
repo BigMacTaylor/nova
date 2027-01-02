@@ -15,7 +15,7 @@ proc downloadPkg(downloadUrl: string): Future[string] {.async.} =
 
   infoMsg("Downloading package \'", assetName, "\'...")
 
-  let ctx = 
+  let ctx =
     if disableSslFlag:
       newContext(verifyMode = CVerifyNone)
     else:
@@ -74,7 +74,7 @@ proc extractArchive(archivePath, destDir: string): bool =
   debug "extractArchive: ", archivePath
   let lowerPath = archivePath.toLowerAscii()
   var cmd = ""
-  
+
   if lowerPath.endsWith(".tar.gz") or lowerPath.endsWith(".tgz"):
     cmd = "tar -xzf " & quoteShell(archivePath) & " -C " & quoteShell(destDir)
   elif lowerPath.endsWith(".tar.xz") or lowerPath.endsWith(".txz"):
@@ -104,8 +104,8 @@ proc installBinary(pkgName, downloadPath: string): bool =
 
   let lowerPath = downloadPath.toLowerAscii()
   let isArchive =
-    lowerPath.endsWith(".tar.gz") or lowerPath.endsWith(".tgz") or 
-    lowerPath.endsWith(".tar.xz") or lowerPath.endsWith(".txz") or 
+    lowerPath.endsWith(".tar.gz") or lowerPath.endsWith(".tgz") or
+    lowerPath.endsWith(".tar.xz") or lowerPath.endsWith(".txz") or
     lowerPath.endsWith(".zip")
 
   var binaryPath = ""
@@ -131,7 +131,8 @@ proc installBinary(pkgName, downloadPath: string): bool =
         let filename = splitFile(path).name.toLowerAscii()
 
         # Filter out documentation or shell scripts
-        if isExecutable and not filename.endsWith(".md") and not filename.endsWith(".txt") and not filename.endsWith(".sh"):
+        if isExecutable and not filename.endsWith(".md") and
+            not filename.endsWith(".txt") and not filename.endsWith(".sh"):
           # Match target package explicitly, or settle for the first executable found
           if pkgName.toLowerAscii() in filename:
             binaryPath = path
@@ -154,7 +155,8 @@ proc installBinary(pkgName, downloadPath: string): bool =
       copyFile(binaryPath, tempDest)
 
       # Set binary execution permissions (0o755) before swapping
-      setFilePermissions(tempDest, {fpUserRead, fpUserWrite, fpUserExec, fpGroupRead, fpGroupExec, fpOthersRead, fpOthersExec})
+      setFilePermissions(tempDest, {fpUserRead, fpUserWrite, fpUserExec,
+          fpGroupRead, fpGroupExec, fpOthersRead, fpOthersExec})
 
       # Atomically replace the target binary (avoids ETXTBSY if running)
       moveFile(tempDest, finalDest)
@@ -180,10 +182,12 @@ proc removeDesktopFile(pkgName: string) =
   let userIconDir = os.getHomeDir() / ".local/share/icons/hicolor/256x256/apps"
   let appsDir = os.getHomeDir() / ".local/share/applications"
 
-  let iconName = (if pkgName.len > 0: pkgName.toLowerAscii() else: "appimage-icon-" & $uid) & ".png"
+  let iconName = (if pkgName.len > 0: pkgName.toLowerAscii() else: "appimage-icon-" &
+      $uid) & ".png"
   let destIconPath = userIconDir / iconName
 
-  let desktopName = (if pkgName.len > 0: pkgName.toLowerAscii() else: "appimage-" & $uid) & ".desktop"
+  let desktopName = (if pkgName.len > 0: pkgName.toLowerAscii() else: "appimage-" &
+      $uid) & ".desktop"
   let destDesktopPath = appsDir / desktopName
 
   # Safely attempt to remove the .desktop file
@@ -210,9 +214,11 @@ proc initDesktopFile(pkgName: string, appPath: string) =
   let userIconDir = os.getHomeDir() / ".local/share/icons/hicolor/256x256/apps"
   let appsDir = os.getHomeDir() / ".local/share/applications"
 
-  let iconName = (if pkgName.len > 0: pkgName.toLowerAscii() else: "appimage-icon-" & $uid) & ".png"
+  let iconName = (if pkgName.len > 0: pkgName.toLowerAscii() else: "appimage-icon-" &
+      $uid) & ".png"
   let destIconPath = userIconDir / iconName
-  let desktopName = (if pkgName.len > 0: pkgName.toLowerAscii() else: "appimage-" & $uid) & ".desktop"
+  let desktopName = (if pkgName.len > 0: pkgName.toLowerAscii() else: "appimage-" &
+      $uid) & ".desktop"
   let destDesktopPath = appsDir / desktopName
 
   for directory in [userIconDir, appsDir]:
@@ -220,7 +226,7 @@ proc initDesktopFile(pkgName: string, appPath: string) =
       try: createDir(directory)
       except CatchableError: discard
 
-  if not fileExists(appPath): 
+  if not fileExists(appPath):
     errorMsg("Cannot extract assets, source path does not exist: ", appPath)
     return
 
@@ -232,7 +238,8 @@ proc initDesktopFile(pkgName: string, appPath: string) =
 
   try:
     # AppImages extract strictly to a folder named "squashfs-root" in the current directory
-    let extractCmd = "cd " & quoteShell(cacheWorkspace) & " && " & quoteShell(appPath) & " --appimage-extract >/dev/null 2>&1"
+    let extractCmd = "cd " & quoteShell(cacheWorkspace) & " && " & quoteShell(
+        appPath) & " --appimage-extract >/dev/null 2>&1"
     let extractCode = execCmd(extractCmd)
     let rootPath = cacheWorkspace / "squashfs-root"
 
@@ -253,8 +260,9 @@ proc initDesktopFile(pkgName: string, appPath: string) =
           if pkgName.toLowerAscii() in lowerPath:
             bestIconPath = path
 
-      # Resolve symbolic links to absolute hard targets before deletion 
-      let rawSelectedIcon = if bestIconPath.len > 0: bestIconPath else: fallbackIconPath
+      # Resolve symbolic links to absolute hard targets before deletion
+      let rawSelectedIcon = if bestIconPath.len >
+          0: bestIconPath else: fallbackIconPath
       let verifiedRealIcon =
         # expandFilename automatically follows symlinks and resolves their true location
         try: os.expandFilename(rawSelectedIcon)
@@ -418,7 +426,8 @@ proc installPkgs(pkgMan: string, targets: seq[string]): int =
   var finalExitCode = 0
   var localTargets: seq[string] = @[]
   var nativeTargets: seq[string] = @[]
-  let repoList = if fileExists(repoFile): loadOrCreateRepoList(repoFile) else: newJArray()
+  let repoList = if fileExists(repoFile): loadOrCreateRepoList(
+      repoFile) else: newJArray()
 
   for target in targets:
     let srcType = getSourceType(target)
@@ -451,7 +460,8 @@ proc installPkgs(pkgMan: string, targets: seq[string]): int =
 
     # If its not a Git URL or local pkg. Check if its already in the manifest
     else:
-      let foundIndex = if repoList.len > 0: repoList.findInManifest(target) else: -1
+      let foundIndex = if repoList.len > 0: repoList.findInManifest(
+          target) else: -1
 
       if foundIndex != -1:
         debug "Found package \'", target, "\' in manifest."
@@ -473,12 +483,14 @@ proc installPkgs(pkgMan: string, targets: seq[string]): int =
         if installedVer == "unknown":
           styledWrite(stdout, fgGreen, styleBright, pkgName, resetStyle)
           styledWriteLine(stdout, " is already present on the system but unversioned. Skipping...")
-          infoMsg("To force upgrade, use 'nova install " & entry.getOrDefault("repo").getStr("") & "\'")
+          infoMsg("To force upgrade, use 'nova install " & entry.getOrDefault(
+              "repo").getStr("") & "\'")
           continue
 
         # Check if it's missing or out of date
         let isMissing = installedVer.len == 0
-        let isStale = (manifestVer.len > 0) and (compareVersionStrings(manifestVer, installedVer) == 1)
+        let isStale = (manifestVer.len > 0) and (compareVersionStrings(
+            manifestVer, installedVer) == 1)
 
         if isMissing or isStale:
           if not waitFor installGitPkg(pkgMan, entry):
@@ -521,10 +533,12 @@ proc upgradePkgs(pkgMan: string, targets: seq[string]): int =
 
   var finalExitCode = 0
   var nativeTargets: seq[string] = @[]
-  let repoList = if fileExists(repoFile): loadOrCreateRepoList(repoFile) else: newJArray()
+  let repoList = if fileExists(repoFile): loadOrCreateRepoList(
+      repoFile) else: newJArray()
 
   for target in targets:
-    let foundIndex = if repoList.len > 0: repoList.findInManifest(target) else: -1
+    let foundIndex = if repoList.len > 0: repoList.findInManifest(
+        target) else: -1
 
     if foundIndex == -1:
       debug "Package \'", target, "\' not managed by Nova. Staging for native manager..."
@@ -547,27 +561,31 @@ proc upgradePkgs(pkgMan: string, targets: seq[string]): int =
 
     if installedVer == "unknown":
       warnMsg("Package \'", pkgName, "\' is unversioned. Automatic upgrade skipped.")
-      infoMsg("To force upgrade, use 'nova install ", entry.getOrDefault("repo").getStr(""), "\'")
+      infoMsg("To force upgrade, use 'nova install ", entry.getOrDefault(
+          "repo").getStr(""), "\'")
       continue
 
     let repoData = waitFor getRepoData(pkgMan, repoPath, prerelease, preferMusl)
-    
+
     if repoData.version.len == 0:
       warnMsg("Could not fetch remote update info for: ", repoPath)
       finalExitCode = 1
       continue
 
     # Check if it's missing or out of date
-    if installedVer.len == 0 or compareVersionStrings(repoData.version, installedVer) == 1:
+    if installedVer.len == 0 or compareVersionStrings(repoData.version,
+        installedVer) == 1:
       if installedVer.len == 0:
-        infoMsg("Package '", pkgName, "' is missing from the system. Re-installing newest version (", repoData.version, ")...")
+        infoMsg("Package '", pkgName, "' is missing from the system. Re-installing newest version (",
+            repoData.version, ")...")
       else:
-        infoMsg("Upgrade discovered for '", pkgName, "': Local (", installedVer, ") -> Remote (", repoData.version, ")")
+        infoMsg("Upgrade discovered for '", pkgName, "': Local (", installedVer,
+            ") -> Remote (", repoData.version, ")")
 
       # Commit changes to manifest
       entry["version"] = newJString(repoData.version)
       entry["download_url"] = newJString(repoData.downloadUrl)
-      
+
       try:
         writeFile(repoFile, repoList.pretty())
       except IOError:
@@ -604,11 +622,13 @@ proc removePkgs(pkgMan: string, targets: seq[string]): int =
   var finalExitCode = 0
   var nativeTargets: seq[string] = @[]
   var removedNativeRepos: seq[string] = @[]
-  let repoList = if fileExists(repoFile): loadOrCreateRepoList(repoFile) else: newJArray()
+  let repoList = if fileExists(repoFile): loadOrCreateRepoList(
+      repoFile) else: newJArray()
 
   for target in targets:
     # Check if target is already in the manifest
-    let foundIndex = if repoList.len > 0: repoList.findInManifest(target) else: -1
+    let foundIndex = if repoList.len > 0: repoList.findInManifest(
+        target) else: -1
 
     if foundIndex == -1:
       debug "Package \'", target, "\' not found in manifest. Staging for native manager removal..."
@@ -656,7 +676,8 @@ proc removePkgs(pkgMan: string, targets: seq[string]): int =
       removeDesktopFile(pkgName)
       successMsg("Successfully removed \'", pkgName, "\' from the system.")
       if repoPath.len > 0:
-        infoMsg("Note: \'", repoPath, "\' is still tracked in manifest. Run \'nova remove-repo ", repoPath, "\' to untrack.")
+        infoMsg("Note: \'", repoPath, "\' is still tracked in manifest. Run \'nova remove-repo ",
+            repoPath, "\' to untrack.")
 
     of Binary:
       infoMsg("Uninstalling standalone native binary...")
@@ -668,7 +689,9 @@ proc removePkgs(pkgMan: string, targets: seq[string]): int =
           removeFile(pkgPath)
           successMsg("Successfully uninstalled binary \'", pkgName, "\'")
           if repoPath.len > 0:
-            infoMsg("Note: \'", repoPath, "\' is still tracked in manifest. Run \'nova remove-repo ", repoPath, "\' to untrack.")
+            infoMsg("Note: \'", repoPath,
+                "\' is still tracked in manifest. Run \'nova remove-repo ",
+                repoPath, "\' to untrack.")
         except OSError:
           errorMsg("Failed to delete binary at: ", pkgPath)
           finalExitCode = 1
@@ -685,12 +708,14 @@ proc removePkgs(pkgMan: string, targets: seq[string]): int =
   # Batch remaining targets into one native package manager execution
   if nativeTargets.len > 0:
     let nativeTargetStr = nativeTargets.mapIt(quoteShell(it)).join(" ")
-    infoMsg("Passing unmanifested packages to system package manager: ", nativeTargets.join(" "))
+    infoMsg("Passing unmanifested packages to system package manager: ",
+        nativeTargets.join(" "))
     let exitCode = runNativeCommand(pkgMan, actRemove, nativeTargetStr)
     if exitCode != 0:
       finalExitCode = exitCode
     else:
       for repoPath in removedNativeRepos:
-        infoMsg("Note: \'", repoPath, "\' is still tracked in manifest. Run \'nova remove-repo ", repoPath, "\' to untrack.")
+        infoMsg("Note: \'", repoPath, "\' is still tracked in manifest. Run \'nova remove-repo ",
+            repoPath, "\' to untrack.")
 
   return finalExitCode

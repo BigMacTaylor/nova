@@ -34,10 +34,10 @@ proc isUniversal*(assetName: string): bool =
     assetName.contains("arm") or
     assetName.contains("386") or
     assetName.contains("mips")
-                         
+
   result = not hasArch
 
-proc getBestAsset*(releasesJson: JsonNode, repoPath, pkgMan, cpuArch: string, 
+proc getBestAsset*(releasesJson: JsonNode, repoPath, pkgMan, cpuArch: string,
   includePrereleases, preferMusl: bool): RepoData =
   ## Filters and scores assets from releases, returning a completed RepoData structure.
   # Fallback return empty
@@ -62,7 +62,7 @@ proc getBestAsset*(releasesJson: JsonNode, repoPath, pkgMan, cpuArch: string,
 
   # Normalize JSON structure to always be an array sequence
   let releases =
-    if releasesJson.kind == JArray: releasesJson 
+    if releasesJson.kind == JArray: releasesJson
     else: (let a = newJArray(); a.add(releasesJson); a)
 
   # Search through releases (optionally prereleases)
@@ -90,7 +90,7 @@ proc getBestAsset*(releasesJson: JsonNode, repoPath, pkgMan, cpuArch: string,
 
     # Filter pre-releases if not included
     if not includePrereleases:
-      if isPrerelease: 
+      if isPrerelease:
         continue
       const preReleaseKeywords = ["alpha", "beta", "dev", "nightly", "preview", "rc"]
       var isUnstable = false
@@ -98,7 +98,7 @@ proc getBestAsset*(releasesJson: JsonNode, repoPath, pkgMan, cpuArch: string,
         if kw in tagName:
           isUnstable = true
           break
-      if isUnstable: 
+      if isUnstable:
         continue
 
     # If this release tier can't beat the current best score, skip it
@@ -121,14 +121,17 @@ proc getBestAsset*(releasesJson: JsonNode, repoPath, pkgMan, cpuArch: string,
       # Block non-Linux formats, checksums, and metadata files
       const blockedTags = [
         ".exe", ".msi", ".dmg", "windows", "win32", "win64",
-        "macos", "darwin", "apple", "osx", "freebsd", "openbsd", "netbsd", "bsd",
-        "android", "haiku", "dragonfly", "solaris", "sunos", "illumos", "omnios",
+        "macos", "darwin", "apple", "osx", "freebsd", "openbsd", "netbsd",
+        "bsd",
+        "android", "haiku", "dragonfly", "solaris", "sunos", "illumos",
+        "omnios",
         "sha256", "sha512", "sha2-", "sha1", "md5", "checksum", "shasums",
         ".sig", ".asc", ".minisig", ".pem", ".sbom", ".json", ".txt", ".md"
       ]
 
       # Only check the end for pkg so it doesnt block pacman packages(.pkg.tar.zst)
-      var skipAsset = assetName.endsWith(".pkg") or assetName.startsWith("_") or assetName.startsWith(".")
+      var skipAsset = assetName.endsWith(".pkg") or assetName.startsWith("_") or
+          assetName.startsWith(".")
 
       for tag in blockedTags:
         if tag in assetName:
@@ -227,10 +230,12 @@ proc getGithubHeaders(): HttpHeaders =
   if token.len > 0:
     result["Authorization"] = "Bearer " & token
 
-proc getReleasesJson(repoPath: string, includePrereleases: bool): Future[JsonNode] {.async.} =
+proc getReleasesJson(repoPath: string, includePrereleases: bool): Future[
+    JsonNode] {.async.} =
   ## Handles API network routing.
   result = newJNull()
-  let ctx = if disableSslFlag: newContext(verifyMode = CVerifyNone) else: newContext()
+  let ctx = if disableSslFlag: newContext(
+      verifyMode = CVerifyNone) else: newContext()
   let client = newAsyncHttpClient(sslContext = ctx)
   client.headers = getGithubHeaders()
   client.timeout = 30000
@@ -273,7 +278,8 @@ proc getReleasesJson(repoPath: string, includePrereleases: bool): Future[JsonNod
 #                                    Repo Data
 # ----------------------------------------------------------------------------------------
 
-proc getRepoData(pkgMan, repoPath: string, prerelease, preferMusl: bool): Future[RepoData] {.async.} =
+proc getRepoData(pkgMan, repoPath: string, prerelease,
+    preferMusl: bool): Future[RepoData] {.async.} =
   ## Fetches and scores assets in repo to discover an installable package.
   infoMsg("Fetching latest release for \'", repoPath, "\'...")
 
@@ -298,7 +304,8 @@ proc getRepoData(pkgMan, repoPath: string, prerelease, preferMusl: bool): Future
     errorMsg("Failed to parse GitHub API response for \'", repoPath, "\'.")
     return result
   except CatchableError as e:
-    errorMsg("Network error trying to get latest release for \'", repoPath, "\': ", e.msg)
+    errorMsg("Network error trying to get latest release for \'", repoPath,
+        "\': ", e.msg)
     return result
 
   # Guard against failed API fetches returning nil or JNull
@@ -307,9 +314,11 @@ proc getRepoData(pkgMan, repoPath: string, prerelease, preferMusl: bool): Future
     return result
 
   # Get best matching asset from releases
-  let matchedRepo = getBestAsset(releasesJson, repoPath, pkgMan, hostCPU, prerelease, preferMusl)
+  let matchedRepo = getBestAsset(releasesJson, repoPath, pkgMan, hostCPU,
+      prerelease, preferMusl)
   if matchedRepo.downloadUrl.len > 0:
-    successMsg("Found installable package \'", matchedRepo.pkgName, "\' version: ", matchedRepo.version)
+    successMsg("Found installable package \'", matchedRepo.pkgName,
+        "\' version: ", matchedRepo.version)
     return matchedRepo
 
   errorMsg("Could not find installable package for: ", repoPath)

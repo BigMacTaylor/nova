@@ -49,13 +49,13 @@ type PkgType* = enum
   Source
 
 type RepoData* = tuple
-  name: string         # Repository Name (e.g., "sharkdp/bat")
-  prerelease: bool     # Include repos tagged prerelease
-  preferMusl: bool     # Prefer musl over glibc
-  pkgName: string      # Native Package Name (e.g., "bat")
-  pkgType: PkgType     # Deb, Binary, AppImage etc.
-  version: string      # Release Tag (e.g., "v0.24.0")
-  downloadUrl: string  # Download URL
+  name: string # Repository Name (e.g., "sharkdp/bat")
+  prerelease: bool # Include repos tagged prerelease
+  preferMusl: bool # Prefer musl over glibc
+  pkgName: string # Native Package Name (e.g., "bat")
+  pkgType: PkgType # Deb, Binary, AppImage etc.
+  version: string # Release Tag (e.g., "v0.24.0")
+  downloadUrl: string # Download URL
 
 func getDataDir(): string =
   # Get XDG_DATA_HOME or default "~/.local/share"
@@ -77,8 +77,8 @@ include /[list, pkg_man, status, versions, actions]
 
 proc main() =
   var p = initOptParser(
-    commandLineParams(), 
-    shortNoVal = {'h', 'v'}, 
+    commandLineParams(),
+    shortNoVal = {'h', 'v'},
     longNoVal = @["help", "help-all", "version", "musl", "prerelease", "no-verify"]
   )
 
@@ -128,9 +128,11 @@ proc main() =
     quit(1)
 
   const
-    zeroArg = {actAutoremove, actRefresh, actListRepos, actListInstalled, actListUpdates, actHistory}
+    zeroArg = {actAutoremove, actRefresh, actListRepos, actListInstalled,
+        actListUpdates, actHistory}
     oneArg = {actStatus, actListVersions}
-    multiArg = {actAddRepo, actSearch, actInstall, actReinstall, actRemove, actRemoveRepo, actInfo}
+    multiArg = {actAddRepo, actSearch, actInstall, actReinstall, actRemove,
+        actRemoveRepo, actInfo}
 
   if targets.len == 0 and action in (multiArg + oneArg):
     errorMsg("The '", firstAction, "' command requires at least one argument.")
@@ -154,7 +156,7 @@ proc main() =
   if dirExists(cacheDir):
     try: removeDir(cacheDir)
     except CatchableError: discard
-        
+
   quit(exitCode)
 
 if isMainModule:

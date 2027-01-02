@@ -23,15 +23,18 @@ proc stripAnsi*(s: string): string =
 proc normalizeVersion*(asset: string): string =
   # Clean ANSI escape styles and trim whitespace
   var cleanAsset = asset.stripAnsi().strip()
-  
+
   # Remove architecture-specific numbers to prevent false major-version picking (e.g., x86_64 -> x86_arch)
-  for arch in ["x86_64", "x86-64", "amd64", "arm64", "riscv64", "aarch64", "linux64", "anylinux"]:
+  for arch in ["x86_64", "x86-64", "amd64", "arm64", "riscv64", "aarch64",
+      "linux64", "anylinux"]:
     cleanAsset = cleanAsset.replace(arch, "arch")
 
   # Fast exclusion check for pure noise files
   let lowerAsset = cleanAsset.toLowerAscii()
-  if "linux" in lowerAsset and not anyIt(["-4.", "-v0", "_v0", "linux-arch-1.", "fedora-v"], it in lowerAsset):
-    if not anyIt(["0.", "1.", "2.", "3.", "4.", "5.", "6.", "7.", "8.", "9."], it in lowerAsset):
+  if "linux" in lowerAsset and not anyIt(["-4.", "-v0", "_v0", "linux-arch-1.",
+      "fedora-v"], it in lowerAsset):
+    if not anyIt(["0.", "1.", "2.", "3.", "4.", "5.", "6.", "7.", "8.", "9."],
+        it in lowerAsset):
       return ""
 
   var i = 0
@@ -40,27 +43,30 @@ proc normalizeVersion*(asset: string): string =
     if cleanAsset[i] in {'v', 'V'}:
       offset = 1
       if i + 1 < cleanAsset.len and cleanAsset[i+1] == '.': offset = 2
-    
+
     let digitIdx = i + offset
     let isStart = digitIdx < cleanAsset.len and cleanAsset[digitIdx].isDigit
-    let isBounded = i == 0 or cleanAsset[i-1] in {'-', '_', '.', ' '} or (cleanAsset[i] in {'v', 'V'} and cleanAsset[i-1].isAlphaAscii)
+    let isBounded = i == 0 or cleanAsset[i-1] in {'-', '_', '.', ' '} or (
+        cleanAsset[i] in {'v', 'V'} and cleanAsset[i-1].isAlphaAscii)
 
     if isStart and isBounded:
       var nextIdx = digitIdx
       var cleanVer = ""
       var versionDots = 0
-      
+
       while nextIdx < cleanAsset.len:
         let c = cleanAsset[nextIdx]
-        
+
         # Cease ingestion if hitting system distro payload metadata tags
         if c in {'-', '_', '+'}:
           if nextIdx + 1 < cleanAsset.len:
             let tail = cleanAsset[nextIdx+1 .. ^1].toLowerAscii()
-            if tail.startsWith("linux") or tail.startsWith("arch") or tail.startsWith("armhf") or
-               tail.startsWith("ubuntu") or tail.startsWith("ghrelease") or tail.startsWith("fc"):
+            if tail.startsWith("linux") or tail.startsWith("arch") or
+                tail.startsWith("armhf") or
+               tail.startsWith("ubuntu") or tail.startsWith("ghrelease") or
+                   tail.startsWith("fc"):
               break
-        
+
         if c.isDigit or c == '.':
           if c == '.': inc(versionDots)
           cleanVer.add(c)
@@ -80,17 +86,18 @@ proc normalizeVersion*(asset: string): string =
 
         let rawSegments = cleanVer.split('.')
         var cleanSegments: seq[string] = @[]
-        
+
         for seg in rawSegments:
           if seg.len == 0: continue
-          var normalizedSeg = seg.strip(leading = true, trailing = false, chars = {'0'})
+          var normalizedSeg = seg.strip(leading = true, trailing = false,
+              chars = {'0'})
           if normalizedSeg.len == 0: normalizedSeg = "0"
           cleanSegments.add(normalizedSeg)
           if cleanSegments.len == 3: break
-        
+
         while cleanSegments.len < 3:
           cleanSegments.add("0")
-          
+
         return cleanSegments.join(".")
 
     inc(i)
@@ -110,7 +117,7 @@ proc compareVersionStrings*(v1, v2: string): int =
 
   for i in 0 ..< maxLen:
     # If one version has fewer segments (e.g., "1.0" vs "1.0.1")
-    # Missing segments are safely evaluated as 0. 
+    # Missing segments are safely evaluated as 0.
     let
       num1 = if i < parts1.len: parts1[i] else: 0
       num2 = if i < parts2.len: parts2[i] else: 0
@@ -134,7 +141,7 @@ proc getNativeVersion(pkgMan, pkgName: string): string =
     return ""
 
   let components = cleanOut.split('|')
-  
+
   case pkgMan
   of "apt", "nala", "dnf":
     # Outputs format: Status|Version|Size
@@ -208,11 +215,11 @@ proc getMountedAppImageVer(appImagePath: string): string =
   var process: Process = nil
   try:
     process = startProcess(
-      command = appImagePath, 
-      args = ["--appimage-mount"], 
+      command = appImagePath,
+      args = ["--appimage-mount"],
       options = {poUsePath, poDaemon, poStdErrToStdOut}
     )
-  
+
     if process == nil:
       return ""
 
@@ -279,11 +286,12 @@ proc getAppImageVersion(appName: string): string =
       # Read the first 16 bytes to inspect the AppImage Magic Number
       let header = fs.readStr(16)
       # AppImage Type 2 explicitly embeds 'A', 'I', 0x02 at byte index 8
-      let isType2 = header.len >= 11 and header[8] == 'A' and header[9] == 'I' and header[10] == '\x02'
+      let isType2 = header.len >= 11 and header[8] == 'A' and header[9] ==
+          'I' and header[10] == '\x02'
 
       if not isType2:
         debug "Legacy Type 1 or invalid AppImage. Falling back to filename parsing."
-        # Legacy Type 1 apps generally embed version context in their filenames 
+        # Legacy Type 1 apps generally embed version context in their filenames
         fs.close()
         return normalizeVersion(appName)
 
@@ -294,14 +302,17 @@ proc getAppImageVersion(appName: string): string =
       # e_shnum (Number of entries in Section Header table) is a 2-byte unsigned int at byte 60
       fs.setPosition(40)
       var e_shoff: uint64
-      if fs.readData(addr e_shoff, sizeof(e_shoff)) != sizeof(e_shoff): raise newException(IOError, "")
+      if fs.readData(addr e_shoff, sizeof(e_shoff)) != sizeof(
+          e_shoff): raise newException(IOError, "")
 
       fs.setPosition(58)
       var e_shentsize: uint16
-      if fs.readData(addr e_shentsize, sizeof(e_shentsize)) != sizeof(e_shentsize): raise newException(IOError, "")
+      if fs.readData(addr e_shentsize, sizeof(e_shentsize)) != sizeof(
+          e_shentsize): raise newException(IOError, "")
 
       var e_shnum: uint16
-      if fs.readData(addr e_shnum, sizeof(e_shnum)) != sizeof(e_shnum): raise newException(IOError, "")
+      if fs.readData(addr e_shnum, sizeof(e_shnum)) != sizeof(
+          e_shnum): raise newException(IOError, "")
 
       # The SquashFS partition sits directly following the final ELF section header block
       squashfsOffset = e_shoff + (uint64(e_shentsize) * uint64(e_shnum))
@@ -327,7 +338,8 @@ proc getAppImageVersion(appName: string): string =
           # -o [offset]: Jump past the ELF stub directly to the filesystem payload
           # -p 1: Use 1 processor thread to minimize overhead
           # "*.desktop": Micro-extract only the desktop config file containing the version
-          let extractCmd = "unsquashfs -o " & $squashfsOffset & " -p 1 -cat " & appImagePath.quoteShell & " \"*.desktop\""
+          let extractCmd = "unsquashfs -o " & $squashfsOffset & " -p 1 -cat " &
+              appImagePath.quoteShell & " \"*.desktop\""
 
           let (output, exitCode) = osproc.execCmdEx(extractCmd)
           if exitCode == 0 and output.len > 0:
@@ -359,19 +371,19 @@ proc checkBinaryFlag(binaryPath, flag: string, timeoutMs: int = 1000): (string, 
       args = [flag],
       options = {poUsePath, poStdErrToStdOut}
     )
-    
+
     if process == nil: return ("", false)
 
     # Time Firewall: Track execution loop using exponential backoff up to the timeout ceiling
     var elapsed = 0
     var delay = 2
     var exitCode = -1
-    
+
     while elapsed < timeoutMs:
       if not process.running():
         exitCode = process.peekExitCode()
         break
-      
+
       sleep(delay)
       elapsed += delay
       delay = min(32, delay shl 1) # Cap delay stepping to preserve quick loops
@@ -433,7 +445,7 @@ proc getBinaryVersion(pkgName: string): string =
         let commaPos = content.find(',')
         if commaPos != -1:
           content = content[0 ..< commaPos].strip()
-          
+
         if content.len > 0:
           return content
 
@@ -450,7 +462,7 @@ proc getInstalledVersion(pkgMan, pkgName: string, pkgType: PkgType): string =
   case pkgType
   of Deb, Rpm, Pacman:
     return normalizeVersion(getNativeVersion(pkgMan, pkgName))
-    
+
   of AppImage, Binary:
     let localBinDir = os.getHomeDir() / ".local" / "bin"
     let binaryPath = localBinDir / pkgName
@@ -464,7 +476,7 @@ proc getInstalledVersion(pkgMan, pkgName: string, pkgType: PkgType): string =
       parsedVer = normalizeVersion(getAppImageVersion(pkgName))
     else:
       parsedVer = normalizeVersion(getBinaryVersion(pkgName))
-      
+
     # If the file exists but failed to get version, return "unknown"
     if parsedVer.len == 0:
       return "unknown"
@@ -560,7 +572,7 @@ proc getRepoName*(target: string): string =
   # Remove empty tokens caused by duplicate slashes (e.g., owner//repo)
   var rawParts = clean.split({'/', '\\'})
   var parts: seq[string] = @[]
-  
+
   for p in rawParts:
     let trimmed = p.strip()
     if trimmed.len > 0:
@@ -592,7 +604,7 @@ proc findVersionStart(asset: string): int =
       let startIdx = i
       var iMove = i
       if asset[iMove] == 'v': inc(iMove)
-      
+
       var dotCount = 0
       while iMove < asset.len and asset[iMove] in (Digits + {'.'}):
         if asset[iMove] == '.':
@@ -601,7 +613,7 @@ proc findVersionStart(asset: string): int =
           else:
             break
         inc(iMove)
-      
+
       if dotCount >= 1:
         return startIdx
     inc(i)
@@ -625,7 +637,8 @@ proc cleanKeywords(name: string): string =
 proc getPackageName*(asset: string): string =
   # Edge Case: Pure version strings
   if asset.len == 0: return "unknown"
-  let isPureVer = asset[0] in Digits or (asset[0] == 'v' and asset.len > 1 and asset[1] in Digits)
+  let isPureVer = asset[0] in Digits or (asset[0] == 'v' and asset.len > 1 and
+      asset[1] in Digits)
   if isPureVer:
     var idx = if asset[0] == 'v': 1 else: 0
     while idx < asset.len and asset[idx] in (Digits + {'.'}): inc(idx)
@@ -638,11 +651,11 @@ proc getPackageName*(asset: string): string =
   # Determine raw name before versioning metadata markers
   var baseName = ""
   let verIdx = findVersionStart(asset)
-  
+
   if verIdx > 0:
     let separator = asset[verIdx - 1]
     baseName = asset[0 ..< verIdx - 1]
-    
+
     # If separated by an underscore (like deb/rpm assets), do not strip keywords on the left.
     if separator != '_':
       baseName = cleanKeywords(baseName)
@@ -660,9 +673,9 @@ proc getPackageName*(asset: string): string =
       let lastDash = baseName.rfind('-')
       let lastUnder = baseName.rfind('_')
       let lastSepIdx = max(lastDash, lastUnder)
-      
+
       if lastSepIdx == -1: break
-      
+
       let trailingPart = baseName.substr(lastSepIdx + 1).toLowerAscii()
       if trailingPart in trailingNoise or trailingPart.len == 0:
         baseName = baseName.substr(0, lastSepIdx - 1)
