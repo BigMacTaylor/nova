@@ -491,26 +491,6 @@ proc getInstalledVersion(pkgMan, pkgName: string, pkgType: PkgType): string =
 #                                    Repo Name/Type
 # ----------------------------------------------------------------------------------------
 
-proc loadOrCreateRepoList(fileName: string): JsonNode =
-  if fileExists(fileName):
-    try:
-      return parseFile(fileName)
-    except JsonParsingError:
-      warnMsg("Could not parse JSON file. Starting fresh.")
-      return newJArray()
-  else:
-    try:
-      let dir = splitFile(fileName).dir
-      if dir != "":
-        createDir(dir)
-
-      # Create the file with a valid empty JSON array
-      writeFile(fileName, "[]")
-      return newJArray()
-    except IOError as e:
-      errorMsg("Could not create file or directory due to system permissions: " & e.msg)
-      return newJArray()
-
 proc getSourceType*(target: string): SourceType =
   let raw = target.strip()
   let clean = target.toLowerAscii().strip()
@@ -587,6 +567,55 @@ proc getRepoName*(target: string): string =
     return parts[0]
 
   return ""
+
+proc loadOrCreateRepoList(fileName: string): JsonNode =
+  if fileExists(fileName):
+    try:
+      return parseFile(fileName)
+    except JsonParsingError:
+      warnMsg("Could not parse JSON file. Starting fresh.")
+      return newJArray()
+  else:
+    try:
+      let dir = splitFile(fileName).dir
+      if dir != "":
+        createDir(dir)
+
+      # Create the file with a default Nova repo entry
+      let defaultEntry = %*{
+        "repo": "BigMacTaylor/nova",
+        "prerelease": false,
+        "prefer_musl": false,
+        "pkg_name": "nova",
+        "pkg_type": "Binary",
+        "version": "",
+        "download_url": ""
+      }
+      let repoList = newJArray()
+      repoList.add(defaultEntry)
+      writeFile(fileName, repoList.pretty())
+      return repoList
+    except IOError as e:
+      errorMsg("Could not create file or directory due to system permissions: " & e.msg)
+      return newJArray()
+
+proc findInManifest*(repoList: JsonNode, targetStr: string): int =
+  ## Iterates through the manifest and returns the index of the matching package.
+  ## Returns -1 if no matching package or repository name is found.
+  let targetLower = targetStr.toLowerAscii()
+  let targetRepo = getRepoName(targetLower)
+  var i = 0
+
+  for entry in repoList:
+    let entryName = entry.getOrDefault("pkg_name").getStr("").toLowerAscii()
+    let entryRepo = entry.getOrDefault("repo").getStr("").toLowerAscii()
+
+    if entryName == targetLower or entryRepo == targetRepo:
+      return i
+
+    inc(i)
+
+  return -1
 
 # ----------------------------------------------------------------------------------------
 #                                    Package Name

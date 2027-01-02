@@ -46,24 +46,6 @@ proc downloadPkg(downloadUrl: string): Future[string] {.async.} =
   finally:
     client.close()
 
-proc findInManifest*(repoList: JsonNode, targetStr: string): int =
-  ## Iterates through the manifest and returns the index of the matching package.
-  ## Returns -1 if no matching package or repository name is found.
-  let targetLower = targetStr.toLowerAscii()
-  let targetRepo = getRepoName(targetLower)
-  var i = 0
-
-  for entry in repoList:
-    let entryName = entry.getOrDefault("pkg_name").getStr("").toLowerAscii()
-    let entryRepo = entry.getOrDefault("repo").getStr("").toLowerAscii()
-
-    if entryName == targetLower or entryRepo == targetRepo:
-      return i
-
-    inc(i)
-
-  return -1
-
 # ----------------------------------------------------------------------------------------
 #                                    Binary
 # ----------------------------------------------------------------------------------------
@@ -435,7 +417,7 @@ proc installPkgs(pkgMan: string, targets: seq[string]): int =
     # Direct Git Repository URL (acts as force-reinstall)
     if srcType in {srcGithubRepo, srcGitlabRepo}:
       infoMsg("Interpreted input \'", target, "\' as repository URL.")
-      if not waitFor addGitRepo(pkgMan, target):
+      if not waitFor addGitRepo(pkgMan, target, overwrite = true):
         finalExitCode = 1
         continue
 
@@ -585,6 +567,7 @@ proc upgradePkgs(pkgMan: string, targets: seq[string]): int =
       # Commit changes to manifest
       entry["version"] = newJString(repoData.version)
       entry["download_url"] = newJString(repoData.downloadUrl)
+      entry["pkg_type"] = newJString($repoData.pkgType)
 
       try:
         writeFile(repoFile, repoList.pretty())

@@ -380,10 +380,6 @@ proc upgradeGitRepos(pkgMan: string) {.async.} =
 # ----------------------------------------------------------------------------------------
 
 proc refreshGitRepos(pkgMan: string) {.async.} =
-  if not fileExists(repoFile):
-    warnMsg("Repository manifest not found. Nothing to update.")
-    return
-
   let repoList = loadOrCreateRepoList(repoFile)
   if repoList.len == 0:
     infoMsg("Repository manifest is empty. Nothing to update.")
@@ -419,15 +415,23 @@ proc refreshGitRepos(pkgMan: string) {.async.} =
 
     let repoData = future.read()
     let oldVersion = entry.getOrDefault("version").getStr("")
+    let oldUrl = entry.getOrDefault("download_url").getStr("")
 
-    if repoData.version.len > 0 and oldVersion != repoData.version:
-      infoMsg(
-        "New version found for " & repoData.name & ": " &
-        (if oldVersion.len > 0: oldVersion else: "None") & " -> " &
-        repoData.version
-      )
+    if repoData.version.len > 0 and (oldVersion != repoData.version or
+        oldUrl.len == 0):
+      if oldVersion != repoData.version:
+        infoMsg(
+          "New version found for " & repoData.name & ": " &
+          (if oldVersion.len > 0: oldVersion else: "Unknown") & " -> " &
+          repoData.version
+        )
+      else:
+        infoMsg("Updated package metadata for " & repoData.name)
+
       entry["version"] = newJString(repoData.version)
       entry["download_url"] = newJString(repoData.downloadUrl)
+      entry["pkg_name"] = newJString(repoData.pkgName)
+      entry["pkg_type"] = newJString($repoData.pkgType)
       inc(updatedCount)
 
   if updatedCount > 0:
@@ -496,7 +500,8 @@ proc removeRepos*(pkgMan: string, targets: seq[string]): int =
 #                                    Add
 # ----------------------------------------------------------------------------------------
 
-proc addGitRepo(pkgMan, repoInput: string): Future[bool] {.async.} =
+proc addGitRepo(pkgMan, repoInput: string, overwrite = false): Future[
+    bool] {.async.} =
   debug "addGitRepo, ", repoInput
   let repoPath = getRepoName(repoInput)
   if repoPath.len == 0 or not repoPath.contains("/"):
@@ -504,12 +509,17 @@ proc addGitRepo(pkgMan, repoInput: string): Future[bool] {.async.} =
     return false
 
   let repoList = loadOrCreateRepoList(repoFile)
+  var entryIndex = -1
 
-  for entry in repoList:
+  for i, entry in repoList.elems:
     let entryRepo = entry.getOrDefault("repo").getStr("").toLowerAscii()
     if entryRepo.len > 0 and entryRepo == repoPath.toLowerAscii():
-      infoMsg("Repository \'", repoPath, "\' is already in manifest.")
-      return true
+      entryIndex = i
+      break
+
+  if entryIndex != -1 and not overwrite:
+    infoMsg("Repository \'", repoPath, "\' is already in manifest.")
+    return true
 
   let repoData = await getRepoData(pkgMan, repoPath, prereleaseFlag, preferMuslFlag)
   if repoData.version == "":
@@ -525,11 +535,18 @@ proc addGitRepo(pkgMan, repoInput: string): Future[bool] {.async.} =
     "version": repoData.version,
     "download_url": repoData.downloadUrl,
   }
-  repoList.add(newEntry)
+
+  if entryIndex != -1:
+    repoList.elems[entryIndex] = newEntry
+  else:
+    repoList.add(newEntry)
 
   try:
     writeFile(repoFile, repoList.pretty())
-    successMsg("Added \'", repoPath, "\' to manifest")
+    if entryIndex != -1:
+      successMsg("Updated \'", repoPath, "\' in manifest")
+    else:
+      successMsg("Added \'", repoPath, "\' to manifest")
     return true
   except IOError:
     errorMsg("Could not save changes to manifest.")
